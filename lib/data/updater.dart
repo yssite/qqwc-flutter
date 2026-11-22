@@ -92,13 +92,51 @@ class Updater {
     }
   }
 
+  /// 仅 Android 支持应用内拉起系统 APK 安装器；iOS / PC 跳转到发布页或打开所在目录。
+  static bool get supportsSelfInstall => Platform.isAndroid;
+
   static Future<bool> openUrl(String url) async {
     try {
-      return await _channel.invokeMethod<bool>('openUrl', {'url': url}) ??
-          false;
-    } catch (_) {
-      return false;
-    }
+      final ok =
+          await _channel.invokeMethod<bool>('openUrl', {'url': url}) ?? false;
+      if (ok) return true;
+    } catch (_) {}
+    // 桌面端兜底：未注册原生通道时直接拉起系统默认浏览器
+    try {
+      if (Platform.isWindows) {
+        await Process.run('cmd', ['/c', 'start', '', url]);
+        return true;
+      }
+      if (Platform.isMacOS) {
+        await Process.run('open', [url]);
+        return true;
+      }
+      if (Platform.isLinux) {
+        await Process.run('xdg-open', [url]);
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  /// 桌面端打开导出文件所在的文件夹并尽量选中该文件。
+  static Future<bool> openContainingFolder(String filePath) async {
+    try {
+      if (Platform.isWindows) {
+        await Process.run('explorer', ['/select,$filePath']);
+        return true;
+      }
+      if (Platform.isMacOS) {
+        await Process.run('open', ['-R', filePath]);
+        return true;
+      }
+      if (Platform.isLinux) {
+        final dir = File(filePath).parent.path;
+        await Process.run('xdg-open', [dir]);
+        return true;
+      }
+    } catch (_) {}
+    return false;
   }
 
   static Future<bool> openInstallSettings() async {
@@ -193,11 +231,28 @@ class Updater {
         .toList(growable: false);
   }
 
-  /// 按设备 ABI 选择安装包，找不到就用 universal。
+  /// 按设备 ABI / 平台选择安装包，找不到就用 universal，再退回首个资产。
   static UpdateAsset? pickAsset(List<UpdateAsset> assets, List<String> abis) {
     for (final abi in abis) {
       final hit = assets.where((a) => a.name.contains(abi)).toList();
       if (hit.isNotEmpty) return hit.first;
+    }
+    if (abis.isEmpty) {
+      final platKey = Platform.isWindows
+          ? 'windows'
+          : Platform.isIOS
+              ? '.ipa'
+              : Platform.isMacOS
+                  ? 'macos'
+                  : Platform.isLinux
+                      ? 'linux'
+                      : '';
+      if (platKey.isNotEmpty) {
+        final hit = assets
+            .where((a) => a.name.toLowerCase().contains(platKey))
+            .toList();
+        if (hit.isNotEmpty) return hit.first;
+      }
     }
     final universal = assets
         .where((a) => a.name.contains('universal'))

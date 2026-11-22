@@ -10,6 +10,8 @@ dependencies:
   crypto: ^3.0.8
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
   path_provider: ^2.1.6
   pointycastle: ^4.0.0
   share_plus: ^13.3.1

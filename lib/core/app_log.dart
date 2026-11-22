@@ -104,12 +104,17 @@ class AppLog {
   /// 导出为临时文件，交给系统分享面板。
   static Future<File> export({String? header}) async {
     _flush();
-    final dir = await getTemporaryDirectory();
+    Directory dir;
+    try {
+      dir = await getTemporaryDirectory();
+    } catch (_) {
+      dir = Directory.systemTemp;
+    }
     final now = DateTime.now();
     String two(int v) => v.toString().padLeft(2, '0');
     final stamp = '${now.year}${two(now.month)}${two(now.day)}-'
         '${two(now.hour)}${two(now.minute)}${two(now.second)}';
-    final file = File('${dir.path}/flutterwangce-log-$stamp.txt');
+    final file = File('${dir.path}${Platform.pathSeparator}flutterwangce-log-$stamp.txt');
 
     final sb = StringBuffer()
       ..writeln('# Flutter 网测 运行日志')

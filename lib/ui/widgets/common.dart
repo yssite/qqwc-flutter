@@ -31,24 +31,29 @@ class _PressableState extends State<Pressable> {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: widget.onTap == null
-          ? null
-          : (_) => setState(() => _pressed = true),
-      onTapCancel: () => setState(() => _pressed = false),
-      onTapUp: widget.onTap == null
-          ? null
-          : (_) {
-              setState(() => _pressed = false);
-              widget.onTap?.call();
-            },
-      onLongPress: widget.onLongPress,
-      child: AnimatedScale(
-        scale: _pressed ? widget.scale : 1,
-        duration: AppMotion.short,
-        curve: AppMotion.springFast,
-        child: widget.child,
+    return MouseRegion(
+      cursor: widget.onTap != null
+          ? SystemMouseCursors.click
+          : MouseCursor.defer,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: widget.onTap == null
+            ? null
+            : (_) => setState(() => _pressed = true),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTapUp: widget.onTap == null
+            ? null
+            : (_) {
+                setState(() => _pressed = false);
+                widget.onTap?.call();
+              },
+        onLongPress: widget.onLongPress,
+        child: AnimatedScale(
+          scale: _pressed ? widget.scale : 1,
+          duration: AppMotion.short,
+          curve: AppMotion.springFast,
+          child: widget.child,
+        ),
       ),
     );
   }
@@ -74,18 +79,20 @@ class SectionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final content = Container(
+    final content = SizedBox(
       width: double.infinity,
-      padding: padding,
-      decoration: BoxDecoration(
+      child: Material(
         color: color ?? scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(borderRadius),
-        border: Border.all(
-          color: scheme.outlineVariant.withValues(alpha: 0.35),
-          width: 1,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(borderRadius),
+          side: BorderSide(
+            color: scheme.outlineVariant.withValues(alpha: 0.35),
+            width: 1,
+          ),
         ),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(padding: padding, child: child),
       ),
-      child: child,
     );
     if (onTap == null) return content;
     return Pressable(onTap: onTap, scale: 0.985, child: content);

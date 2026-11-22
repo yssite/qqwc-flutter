@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/protocol.dart';
 import '../engine/models.dart';
+import '../ui/layout.dart';
 
 class AppSettings {
   AppSettings({
@@ -22,7 +23,7 @@ class AppSettings {
     this.skipUpload = false,
     this.ipv6 = false,
     this.deviceId = '',
-    this.model = 'Android',
+    String? model,
     this.autoLocate = true,
     this.permissionsAsked = false,
     this.verboseLog = false,
@@ -30,7 +31,7 @@ class AppSettings {
     this.autoCheckUpdate = true,
     this.useUpdateMirror = false,
     this.lastUpdateCheck = 0,
-  });
+  }) : model = model ?? AppPlatform.defaultModel;
 
   bool autoMatch;
   String province;
@@ -97,7 +98,7 @@ class AppSettings {
     skipUpload: j['skipUpload'] as bool? ?? false,
     ipv6: j['ipv6'] as bool? ?? false,
     deviceId: '${j['deviceId'] ?? ''}',
-    model: '${j['model'] ?? 'Android'}',
+    model: '${j['model'] ?? AppPlatform.defaultModel}',
     autoLocate: j['autoLocate'] as bool? ?? true,
     permissionsAsked: j['permissionsAsked'] as bool? ?? false,
     verboseLog: j['verboseLog'] as bool? ?? false,
@@ -114,11 +115,49 @@ class SettingsStore {
 
   static const _key = 'app_settings_v1';
 
+  /// 桌面端兜底存储目录：不依赖 path_provider_windows / SharedPreferences，避免 Windows 某些环境初始化失败。
+  static Directory? _fallbackDataDir() {
+    try {
+      if (Platform.isWindows) {
+        final appData = Platform.environment['APPDATA'] ??
+            Platform.environment['LOCALAPPDATA'] ??
+            Platform.environment['USERPROFILE'];
+        if (appData != null && appData.isNotEmpty) {
+          return Directory('$appData\\FlutterWangCe');
+        }
+      } else if (Platform.isMacOS || Platform.isLinux) {
+        final home = Platform.environment['HOME'];
+        if (home != null && home.isNotEmpty) {
+          return Directory('$home/.flutter_wangce');
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  static Future<File?> _fallbackFile() async {
+    final dir = _fallbackDataDir();
+    if (dir == null) return null;
+    if (!await dir.exists()) await dir.create(recursive: true);
+    return File('${dir.path}${Platform.pathSeparator}settings.json');
+  }
+
   static Future<AppSettings> load() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_key);
+    String? raw;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      raw = prefs.getString(_key);
+    } catch (_) {
+      try {
+        final file = await _fallbackFile();
+        if (file != null && await file.exists()) {
+          raw = await file.readAsString();
+        }
+      } catch (_) {}
+    }
+
     AppSettings settings;
-    if (raw == null) {
+    if (raw == null || raw.isEmpty) {
       settings = AppSettings();
     } else {
       try {
@@ -144,17 +183,38 @@ class SettingsStore {
   }
 
   static Future<void> save(AppSettings settings) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_key, jsonEncode(settings.toJson()));
+    final encoded = jsonEncode(settings.toJson());
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_key, encoded);
+      return;
+    } catch (_) {}
+    try {
+      final file = await _fallbackFile();
+      if (file != null) await file.writeAsString(encoded, flush: true);
+    } catch (_) {}
   }
 }
 
 class HistoryStore {
   HistoryStore._();
 
+  static Future<Directory> _dataDir() async {
+    try {
+      return await getApplicationDocumentsDirectory();
+    } catch (_) {
+      final fb = SettingsStore._fallbackDataDir();
+      if (fb != null) {
+        if (!await fb.exists()) await fb.create(recursive: true);
+        return fb;
+      }
+      return Directory.systemTemp;
+    }
+  }
+
   static Future<File> _file() async {
-    final dir = await getApplicationDocumentsDirectory();
-    return File('${dir.path}/history.json');
+    final dir = await _dataDir();
+    return File('${dir.path}${Platform.pathSeparator}history.json');
   }
 
   static Future<List<TestRecord>> load() async {
@@ -209,9 +269,14 @@ class HistoryStore {
         ].join(','),
       );
     }
-    final dir = await getTemporaryDirectory();
+    Directory dir;
+    try {
+      dir = await getTemporaryDirectory();
+    } catch (_) {
+      dir = Directory.systemTemp;
+    }
     final file = File(
-      '${dir.path}/globalspeed_history_${DateTime.now().millisecondsSinceEpoch}.csv',
+      '${dir.path}${Platform.pathSeparator}globalspeed_history_${DateTime.now().millisecondsSinceEpoch}.csv',
     );
     await file.writeAsString(sb.toString(), flush: true);
     return file.path;

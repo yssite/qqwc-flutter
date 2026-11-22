@@ -5,10 +5,14 @@
 library;
 
 import 'dart:async';
+import 'dart:io' show InternetAddressType, NetworkInterface;
 
 import 'package:flutter/services.dart';
 
 import 'province_geo.dart';
+
+const String kAppVersionName = '1.3.5';
+const int kAppVersionCode = 13500;
 
 enum LinkKind { wifi, cellular, ethernet, vpn, other, none }
 
@@ -296,8 +300,51 @@ class LinkService {
   static Future<LinkInfo> snapshot() async {
     try {
       final map = await _channel.invokeMapMethod<String, dynamic>('snapshot');
-      if (map == null) return const LinkInfo();
-      return LinkInfo.fromMap(map);
+      if (map != null) return LinkInfo.fromMap(map);
+    } catch (_) {
+      // 非 Android / 未实现原生通道时走下方的通用网卡推断
+    }
+    return _fallbackSnapshot();
+  }
+
+  /// 通过本机活跃网卡名称做轻量兜底（Linux / 未接原生通道时使用）。
+  static Future<LinkInfo> _fallbackSnapshot() async {
+    try {
+      final ifaces = await NetworkInterface.list(
+        type: InternetAddressType.IPv4,
+        includeLoopback: false,
+      );
+      if (ifaces.isEmpty) return const LinkInfo();
+      var hasWifi = false;
+      var hasEth = false;
+      var hasVpn = false;
+      for (final iface in ifaces) {
+        final name = iface.name.toLowerCase();
+        if (name.contains('tun') ||
+            name.contains('tap') ||
+            name.contains('wg') ||
+            name.contains('tailscale') ||
+            name.contains('zerotier') ||
+            name.contains('vpn') ||
+            name.contains('utun')) {
+          hasVpn = true;
+        } else if (name.contains('wi-fi') ||
+            name.contains('wifi') ||
+            name.startsWith('wl') ||
+            name.contains('wireless') ||
+            name.contains('无线')) {
+          hasWifi = true;
+        } else if (name.contains('eth') ||
+            name.startsWith('en') ||
+            name.contains('以太网') ||
+            name.contains('lan')) {
+          hasEth = true;
+        }
+      }
+      if (hasEth) return LinkInfo(kind: LinkKind.ethernet, vpn: hasVpn);
+      if (hasWifi) return LinkInfo(kind: LinkKind.wifi, vpn: hasVpn);
+      if (hasVpn) return const LinkInfo(kind: LinkKind.vpn, vpn: true);
+      return const LinkInfo(kind: LinkKind.other);
     } catch (_) {
       return const LinkInfo();
     }
@@ -326,13 +373,11 @@ class LinkService {
   static Future<AppVersion> appVersion() async {
     try {
       final map = await _channel.invokeMapMethod<String, dynamic>('version');
-      return AppVersion(
-        name: '${map?['name'] ?? ''}',
-        code: (map?['code'] as num?)?.toInt() ?? 0,
-      );
-    } catch (_) {
-      return const AppVersion();
-    }
+      final name = '${map?['name'] ?? ''}';
+      final code = (map?['code'] as num?)?.toInt() ?? 0;
+      if (name.isNotEmpty) return AppVersion(name: name, code: code);
+    } catch (_) {}
+    return const AppVersion(name: kAppVersionName, code: kAppVersionCode);
   }
 
   /// 双卡 / 制式相关的完整诊断快照，用于导出日志。

@@ -6,6 +6,7 @@ import '../../app_state.dart';
 import '../../core/app_log.dart';
 import '../../core/node.dart';
 import '../../data/updater.dart';
+import '../layout.dart';
 import '../permission_sheet.dart';
 import '../widgets/bottom_bar.dart';
 import '../widgets/common.dart';
@@ -30,411 +31,467 @@ class SettingsPage extends StatelessWidget {
                   state.place!.city,
                 ].where((e) => e.isNotEmpty).join(' '));
 
-    return CustomScrollView(
-      slivers: [
-        SliverPadding(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            12,
-            20,
-            bottomBarInset(context) + 24,
+    final speedParamsCard = SectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _Title(
+            icon: Icons.speed_rounded,
+            title: '测速参数',
+            subtitle: '同时影响上行与下行',
           ),
-          sliver: SliverList.list(
+          const SizedBox(height: 16),
+          Text('单向上传时长', style: text.labelLarge),
+          const SizedBox(height: 8),
+          SegmentedButton<int>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: 5, label: Text('5s')),
+              ButtonSegment(value: 8, label: Text('8s')),
+              ButtonSegment(value: 15, label: Text('15s')),
+              ButtonSegment(value: 30, label: Text('30s')),
+            ],
+            selected: {
+              [5, 8, 15, 30].contains(settings.durationSec)
+                  ? settings.durationSec
+                  : 8,
+            },
+            onSelectionChanged: (v) =>
+                state.updateSettings((s) => s.durationSec = v.first),
+          ),
+          const SizedBox(height: 18),
+          _SliderTile(
+            label: '下行连接数',
+            value: '${settings.downThreads}',
+            value2: settings.downThreads.toDouble(),
+            min: 1,
+            max: 16,
+            divisions: 15,
+            onChanged: (v) => state.updateSettings(
+              (s) => s.downThreads = v.round(),
+            ),
+          ),
+          _SliderTile(
+            label: '上行连接数',
+            value: '${settings.upThreads}',
+            value2: settings.upThreads.toDouble(),
+            min: 1,
+            max: 8,
+            divisions: 7,
+            onChanged: (v) =>
+                state.updateSettings((s) => s.upThreads = v.round()),
+          ),
+          const SizedBox(height: 4),
+          SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('跳过上行测速'),
+            subtitle: const Text('只测下行，耗时减半'),
+            value: settings.skipUpload,
+            onChanged: (v) =>
+                state.updateSettings((s) => s.skipUpload = v),
+          ),
+        ],
+      ),
+    );
+
+    final nodePrefCard = SectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _Title(
+            icon: Icons.hub_rounded,
+            title: '节点偏好',
+            subtitle: '影响自动匹配的候选范围',
+          ),
+          const SizedBox(height: 8),
+          SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('自动匹配最优节点'),
+            subtitle: const Text('按出口 IP / 省份 / 运营商选择'),
+            value: settings.autoMatch,
+            onChanged: (v) =>
+                state.updateSettings((s) => s.autoMatch = v),
+          ),
+          const SizedBox(height: 4),
+          Text('运营商', style: text.labelLarge),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              const PageHeader(title: '设置', subtitle: '测速参数 · 节点偏好 · 网络与定位'),
-
-              // -------- 测速参数 --------
-              SectionCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _Title(
-                      icon: Icons.speed_rounded,
-                      title: '测速参数',
-                      subtitle: '同时影响上行与下行',
-                    ),
-                    const SizedBox(height: 16),
-                    Text('单向上传时长', style: text.labelLarge),
-                    const SizedBox(height: 8),
-                    SegmentedButton<int>(
-                      showSelectedIcon: false,
-                      segments: const [
-                        ButtonSegment(value: 5, label: Text('5s')),
-                        ButtonSegment(value: 8, label: Text('8s')),
-                        ButtonSegment(value: 15, label: Text('15s')),
-                        ButtonSegment(value: 30, label: Text('30s')),
-                      ],
-                      selected: {
-                        [5, 8, 15, 30].contains(settings.durationSec)
-                            ? settings.durationSec
-                            : 8,
-                      },
-                      onSelectionChanged: (v) =>
-                          state.updateSettings((s) => s.durationSec = v.first),
-                    ),
-                    const SizedBox(height: 18),
-                    _SliderTile(
-                      label: '下行连接数',
-                      value: '${settings.downThreads}',
-                      value2: settings.downThreads.toDouble(),
-                      min: 1,
-                      max: 16,
-                      divisions: 15,
-                      onChanged: (v) => state.updateSettings(
-                        (s) => s.downThreads = v.round(),
-                      ),
-                    ),
-                    _SliderTile(
-                      label: '上行连接数',
-                      value: '${settings.upThreads}',
-                      value2: settings.upThreads.toDouble(),
-                      min: 1,
-                      max: 8,
-                      divisions: 7,
-                      onChanged: (v) =>
-                          state.updateSettings((s) => s.upThreads = v.round()),
-                    ),
-                    const SizedBox(height: 4),
-                    SwitchListTile.adaptive(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('跳过上行测速'),
-                      subtitle: const Text('只测下行，耗时减半'),
-                      value: settings.skipUpload,
-                      onChanged: (v) =>
-                          state.updateSettings((s) => s.skipUpload = v),
-                    ),
-                  ],
-                ),
+              FilterChip(
+                label: const Text('不限'),
+                selected: settings.oper.isEmpty,
+                onSelected: (_) =>
+                    state.updateSettings((s) => s.oper = ''),
               ),
-              const SizedBox(height: 14),
-
-              // -------- 节点偏好 --------
-              SectionCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _Title(
-                      icon: Icons.hub_rounded,
-                      title: '节点偏好',
-                      subtitle: '影响自动匹配的候选范围',
-                    ),
-                    const SizedBox(height: 8),
-                    SwitchListTile.adaptive(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('自动匹配最优节点'),
-                      subtitle: const Text('按出口 IP / 省份 / 运营商选择'),
-                      value: settings.autoMatch,
-                      onChanged: (v) =>
-                          state.updateSettings((s) => s.autoMatch = v),
-                    ),
-                    const SizedBox(height: 4),
-                    Text('运营商', style: text.labelLarge),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        FilterChip(
-                          label: const Text('不限'),
-                          selected: settings.oper.isEmpty,
-                          onSelected: (_) =>
-                              state.updateSettings((s) => s.oper = ''),
-                        ),
-                        for (final oper in NodeRepository.operList)
-                          FilterChip(
-                            label: Text(oper),
-                            selected: settings.oper == oper,
-                            onSelected: (_) =>
-                                state.updateSettings((s) => s.oper = oper),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    DropdownButtonFormField<String>(
-                      initialValue: provinces.contains(settings.province)
-                          ? settings.province
-                          : '',
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: '偏好省份',
-                        isDense: true,
-                      ),
-                      items: [
-                        const DropdownMenuItem(value: '', child: Text('就近自动')),
-                        for (final p in provinces)
-                          DropdownMenuItem(value: p, child: Text(p)),
-                      ],
-                      onChanged: (v) =>
-                          state.updateSettings((s) => s.province = v ?? ''),
-                    ),
-                    const SizedBox(height: 14),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.tonalIcon(
-                        onPressed: state.nodesRefreshing
-                            ? null
-                            : () async {
-                                await state.refreshNodes();
-                                if (!context.mounted) return;
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      state.nodesMessage ?? '节点表已更新',
-                                    ),
-                                  ),
-                                );
-                              },
-                        icon: state.nodesRefreshing
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(
-                                Icons.cloud_download_outlined,
-                                size: 18,
-                              ),
-                        label: Text(
-                          state.nodesRefreshing
-                              ? '正在更新…'
-                              : '更新节点表（${state.nodes.length}）',
-                        ),
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(0, 48),
-                          shape: const StadiumBorder(),
-                        ),
-                      ),
-                    ),
-                  ],
+              for (final oper in NodeRepository.operList)
+                FilterChip(
+                  label: Text(oper),
+                  selected: settings.oper == oper,
+                  onSelected: (_) =>
+                      state.updateSettings((s) => s.oper = oper),
                 ),
-              ),
-              const SizedBox(height: 14),
-
-              // -------- 网络与定位 --------
-              SectionCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _Title(
-                      icon: Icons.my_location_rounded,
-                      title: '网络与定位',
-                      subtitle: '权限状态与省份匹配来源',
-                    ),
-                    const SizedBox(height: 8),
-                    SwitchListTile.adaptive(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('用定位匹配省份'),
-                      subtitle: const Text('定位优先，运营商仍按出口 IP 判断'),
-                      value: settings.autoLocate,
-                      onChanged: (v) async {
-                        await state.updateSettings((s) => s.autoLocate = v);
-                        if (!v) return;
-                        if (!state.permissions.location) {
-                          if (context.mounted) await requestWithSheet(context);
-                        } else {
-                          await state.refreshLocation();
-                        }
-                      },
-                    ),
-                    const SizedBox(height: 6),
-                    _PermissionRow(
-                      icon: Icons.my_location_rounded,
-                      label: '定位',
-                      granted: state.permissions.location,
-                      detail: placeText,
-                    ),
-                    _PermissionRow(
-                      icon: Icons.signal_cellular_alt_rounded,
-                      label: '电话状态',
-                      granted: state.permissions.phone,
-                      detail: state.link.detail.isEmpty
-                          ? '仅读取网络制式与频段'
-                          : state.link.detail,
-                    ),
-                    if (!state.permissions.any) ...[
-                      const SizedBox(height: 6),
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton.tonalIcon(
-                          onPressed: () => requestWithSheet(context),
-                          icon: const Icon(Icons.lock_open_rounded, size: 18),
-                          label: const Text('申请权限'),
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size(0, 48),
-                            shape: const StadiumBorder(),
+            ],
+          ),
+          const SizedBox(height: 14),
+          DropdownButtonFormField<String>(
+            initialValue: provinces.contains(settings.province)
+                ? settings.province
+                : '',
+            isExpanded: true,
+            decoration: const InputDecoration(
+              labelText: '偏好省份',
+              isDense: true,
+            ),
+            items: [
+              const DropdownMenuItem(value: '', child: Text('就近自动')),
+              for (final p in provinces)
+                DropdownMenuItem(value: p, child: Text(p)),
+            ],
+            onChanged: (v) =>
+                state.updateSettings((s) => s.province = v ?? ''),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.tonalIcon(
+              onPressed: state.nodesRefreshing
+                  ? null
+                  : () async {
+                      await state.refreshNodes();
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            state.nodesMessage ?? '节点表已更新',
                           ),
                         ),
+                      );
+                    },
+              icon: state.nodesRefreshing
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
                       ),
-                    ],
-                  ],
-                ),
+                    )
+                  : const Icon(
+                      Icons.cloud_download_outlined,
+                      size: 18,
+                    ),
+              label: Text(
+                state.nodesRefreshing
+                    ? '正在更新…'
+                    : '更新节点表（${state.nodes.length}）',
               ),
-              const SizedBox(height: 14),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 48),
+                shape: const StadiumBorder(),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
 
-              // -------- 关于 --------
-              SectionCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _Title(
-                      icon: Icons.info_outline_rounded,
-                      title: '关于',
-                      subtitle: state.version.name.isEmpty
-                          ? 'Flutter 网测 · 移动版'
-                          : 'Flutter 网测 · 移动版 ${state.version.name}',
-                    ),
-                    const SizedBox(height: 14),
-                    _KvRow(label: '设备标识', value: settings.deviceId, mono: true),
-                    _KvRow(
-                      label: '本机地址',
-                      value: state.netInfo.localIp.isEmpty
-                          ? '--'
-                          : state.netInfo.localIp,
-                    ),
-                    _KvRow(
-                      label: '出口 IP',
-                      value: state.netInfo.ip.isEmpty ? '--' : state.netInfo.ip,
-                    ),
-                    _KvRow(
-                      label: '节点库',
-                      value: '${state.nodes.length} 个 · 内置 + 远端增量',
-                    ),
-                    const SizedBox(height: 6),
-                    _LinkRow(
-                      icon: Icons.code_rounded,
-                      label: 'GitHub 仓库',
-                      value: Updater.repo,
-                      onTap: () => Updater.openUrl(Updater.repoUrl),
-                    ),
-                    _LinkRow(
-                      icon: Icons.system_update_alt_rounded,
-                      label: '发布页',
-                      value: '查看历史版本与更新说明',
-                      onTap: () => Updater.openUrl(Updater.releasesUrl),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      '协议来自 CAICT「全球网测」Android 4.4.8 的公开接口，'
-                      '结果仅保存在本机，不上传任何测速数据。'
-                      '本项目用于互操作性与学习研究。',
-                      style: text.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                        height: 1.5,
-                      ),
-                    ),
-                  ],
+    final permissionCard = SectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _Title(
+            icon: Icons.my_location_rounded,
+            title: '网络与定位',
+            subtitle: '权限状态与省份匹配来源',
+          ),
+          const SizedBox(height: 8),
+          SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('用定位匹配省份'),
+            subtitle: const Text('定位优先，运营商仍按出口 IP 判断'),
+            value: settings.autoLocate,
+            onChanged: (v) async {
+              await state.updateSettings((s) => s.autoLocate = v);
+              if (!v) return;
+              if (!state.permissions.location) {
+                if (context.mounted) await requestWithSheet(context);
+              } else {
+                await state.refreshLocation();
+              }
+            },
+          ),
+          const SizedBox(height: 6),
+          _PermissionRow(
+            icon: Icons.my_location_rounded,
+            label: '定位',
+            granted: state.permissions.location,
+            detail: placeText,
+          ),
+          if (!AppPlatform.isIOS)
+            _PermissionRow(
+              icon: Icons.signal_cellular_alt_rounded,
+              label: '电话状态',
+              granted: state.permissions.phone,
+              detail: state.link.detail.isEmpty
+                  ? '仅读取网络制式与频段'
+                  : state.link.detail,
+            ),
+          if (!state.permissions.any) ...[
+            const SizedBox(height: 6),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.tonalIcon(
+                onPressed: () => requestWithSheet(context),
+                icon: const Icon(Icons.lock_open_rounded, size: 18),
+                label: const Text('申请权限'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 48),
+                  shape: const StadiumBorder(),
                 ),
               ),
-              const SizedBox(height: 14),
+            ),
+          ],
+        ],
+      ),
+    );
 
-              // -------- 检查更新 --------
-              UpdateCard(
-                version: state.version.name.isEmpty ? '--' : state.version.name,
-                autoCheck: settings.autoCheckUpdate,
-                onAutoCheckChanged: (v) =>
-                    state.updateSettings((s) => s.autoCheckUpdate = v),
-              ),
-              const SizedBox(height: 14),
+    final aboutCard = SectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _Title(
+            icon: Icons.info_outline_rounded,
+            title: '关于',
+            subtitle: state.version.name.isEmpty
+                ? 'Flutter 网测 · ${AppPlatform.editionLabel}'
+                : 'Flutter 网测 · ${AppPlatform.editionLabel} ${state.version.name}',
+          ),
+          const SizedBox(height: 14),
+          _KvRow(label: '设备标识', value: settings.deviceId, mono: true),
+          _KvRow(
+            label: '本机地址',
+            value: state.netInfo.localIp.isEmpty ? '--' : state.netInfo.localIp,
+          ),
+          _KvRow(
+            label: '出口 IP',
+            value: state.netInfo.ip.isEmpty ? '--' : state.netInfo.ip,
+          ),
+          _KvRow(
+            label: '节点库',
+            value: '${state.nodes.length} 个 · 内置 + 远端增量',
+          ),
+          const SizedBox(height: 6),
+          _LinkRow(
+            icon: Icons.code_rounded,
+            label: 'GitHub 仓库',
+            value: Updater.repo,
+            onTap: () => Updater.openUrl(Updater.repoUrl),
+          ),
+          _LinkRow(
+            icon: Icons.system_update_alt_rounded,
+            label: '发布页',
+            value: '查看历史版本与更新说明',
+            onTap: () => Updater.openUrl(Updater.releasesUrl),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            '协议来自 CAICT「全球网测」Android 4.4.8 的公开接口，'
+            '结果仅保存在本机，不上传任何测速数据。'
+            '本项目用于互操作性与学习研究。',
+            style: text.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+              height: 1.5,
+            ),
+          ),
+        ],
+      ),
+    );
 
-              // -------- 诊断日志 --------
-              SectionCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _Title(
-                      icon: Icons.bug_report_outlined,
-                      title: '诊断日志',
-                      subtitle: '排查双卡 / 频段 / 测速异常时导出给开发者',
-                    ),
-                    const SizedBox(height: 8),
-                    SwitchListTile.adaptive(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('详细日志'),
-                      subtitle: const Text('额外记录每次链路快照与原生诊断，便于定位问题'),
-                      value: settings.verboseLog,
-                      onChanged: (v) async {
-                        AppLog.setVerbose(v);
-                        await state.updateSettings((s) => s.verboseLog = v);
-                        if (v) {
-                          await state.logDiagnostics(reason: 'verbose-on');
-                        }
-                      },
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.notes_rounded,
-                          size: 16,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            '本次会话已记录 ${AppLog.lineCount} 行',
-                            style: text.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () => state.clearLogs(),
-                          child: const Text('清空'),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.tonalIcon(
-                        onPressed: () => _exportLogs(context, state),
-                        icon: const Icon(Icons.ios_share_rounded, size: 18),
-                        label: const Text('导出日志'),
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(0, 48),
-                          shape: const StadiumBorder(),
-                        ),
-                      ),
-                    ),
-                  ],
+    final updateCard = UpdateCard(
+      version: state.version.name.isEmpty ? '--' : state.version.name,
+      autoCheck: settings.autoCheckUpdate,
+      onAutoCheckChanged: (v) =>
+          state.updateSettings((s) => s.autoCheckUpdate = v),
+    );
+
+    final logsCard = SectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _Title(
+            icon: Icons.bug_report_outlined,
+            title: '诊断日志',
+            subtitle: '排查链路 / 频段 / 测速异常时导出给开发者',
+          ),
+          const SizedBox(height: 8),
+          SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('详细日志'),
+            subtitle: const Text('额外记录每次链路快照与原生诊断，便于定位问题'),
+            value: settings.verboseLog,
+            onChanged: (v) async {
+              AppLog.setVerbose(v);
+              await state.updateSettings((s) => s.verboseLog = v);
+              if (v) {
+                await state.logDiagnostics(reason: 'verbose-on');
+              }
+            },
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Icon(
+                Icons.notes_rounded,
+                size: 16,
+                color: scheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '本次会话已记录 ${AppLog.lineCount} 行',
+                  style: text.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
               ),
-              const SizedBox(height: 22),
-              // 页面最底部的版本水印：数值直接来自安装包
-              Center(
-                child: Column(
-                  children: [
-                    Text(
-                      'Flutter 网测',
-                      style: text.labelMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.4,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      state.version.display,
-                      style: text.labelSmall?.copyWith(
-                        color: scheme.onSurfaceVariant.withValues(alpha: 0.75),
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                ),
+              TextButton(
+                onPressed: () => state.clearLogs(),
+                child: const Text('清空'),
               ),
             ],
           ),
-        ),
-      ],
+          const SizedBox(height: 6),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.tonalIcon(
+              onPressed: () => _exportLogs(context, state),
+              icon: const Icon(Icons.ios_share_rounded, size: 18),
+              label: const Text('导出日志'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 48),
+                shape: const StadiumBorder(),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final footerWatermark = Center(
+      child: Column(
+        children: [
+          Text(
+            'Flutter 网测 · ${AppPlatform.editionLabel}',
+            style: text.labelMedium?.copyWith(
+              color: scheme.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.4,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            state.version.display,
+            style: text.labelSmall?.copyWith(
+              color: scheme.onSurfaceVariant.withValues(alpha: 0.75),
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 820;
+        final hPad = context.isExpanded ? 32.0 : 20.0;
+        return SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            hPad,
+            12,
+            hPad,
+            bottomBarInset(context) + 28,
+          ),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1120),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  PageHeader(
+                    title: '设置',
+                    subtitle: AppPlatform.isDesktop
+                        ? '测速参数 · 节点偏好 · 更新与日志'
+                        : '测速参数 · 节点偏好 · 网络与定位',
+                  ),
+                  if (wide)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            children: [
+                              speedParamsCard,
+                              const SizedBox(height: 16),
+                              nodePrefCard,
+                              if (AppPlatform.isMobile) ...[
+                                const SizedBox(height: 16),
+                                permissionCard,
+                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 18),
+                        Expanded(
+                          child: Column(
+                            children: [
+                              updateCard,
+                              const SizedBox(height: 16),
+                              aboutCard,
+                              const SizedBox(height: 16),
+                              logsCard,
+                            ],
+                          ),
+                        ),
+                      ],
+                    )
+                  else ...[
+                    speedParamsCard,
+                    const SizedBox(height: 14),
+                    nodePrefCard,
+                    if (AppPlatform.isMobile) ...[
+                      const SizedBox(height: 14),
+                      permissionCard,
+                    ],
+                    const SizedBox(height: 14),
+                    aboutCard,
+                    const SizedBox(height: 14),
+                    updateCard,
+                    const SizedBox(height: 14),
+                    logsCard,
+                  ],
+                  const SizedBox(height: 24),
+                  footerWatermark,
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
   Future<void> _exportLogs(BuildContext context, AppState state) async {
     try {
       final file = await state.exportLogs();
+      if (AppPlatform.isDesktop) {
+        await Updater.openContainingFolder(file.path);
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('日志已导出：${file.path}')),
+        );
+        return;
+      }
       await SharePlus.instance.share(
         ShareParams(
           files: [XFile(file.path, mimeType: 'text/plain')],

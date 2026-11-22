@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'app_state.dart';
 import 'theme/app_theme.dart';
@@ -19,6 +20,9 @@ class GlobalSpeedApp extends StatelessWidget {
       child: MaterialApp(
         title: 'Flutter 网测',
         debugShowCheckedModeBanner: false,
+        locale: kZhHansCn,
+        supportedLocales: const [kZhHansCn],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
         // 全局固定深色主题（不再跟随系统 / 提供浅色）
         theme: AppTheme.dark(),
         darkTheme: AppTheme.dark(),
@@ -32,7 +36,10 @@ class GlobalSpeedApp extends StatelessWidget {
                 maxScaleFactor: 1.25,
               ),
             ),
-            child: child!,
+            child: DefaultTextStyle.merge(
+              style: const TextStyle(locale: kZhHansCn),
+              child: child!,
+            ),
           );
         },
         home: const AppShell(),

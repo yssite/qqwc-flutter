@@ -6,6 +6,7 @@ import '../../data/link_service.dart';
 import '../../data/store.dart';
 import '../../engine/models.dart';
 import '../../theme/app_theme.dart';
+import '../layout.dart';
 import '../widgets/bottom_bar.dart';
 import '../widgets/common.dart';
 
@@ -51,297 +52,344 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
 
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        4,
-        20,
-        bottomBarInset(context) + 24,
+    final envCard = SectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text('网络环境', style: text.titleMedium),
+              const Spacer(),
+              TextButton.icon(
+                onPressed: () async {
+                  await state.refreshLink();
+                  await state.refreshNetInfo();
+                  if (AppPlatform.isMobile) await state.refreshLocation();
+                },
+                icon: const Icon(Icons.refresh_rounded, size: 16),
+                label: const Text('刷新'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          _InfoRow(
+            label: '连接类型',
+            value: _linkTypeLabel(state.link),
+          ),
+          if (state.link.detail.isNotEmpty)
+            _InfoRow(label: '连接情况', value: state.link.detail),
+          _InfoRow(
+            label: '本机地址',
+            value: state.netInfo.localIp.isEmpty ? '--' : state.netInfo.localIp,
+          ),
+          _InfoRow(
+            label: '出口 IP',
+            value: state.netInfo.ip.isEmpty ? '--' : state.netInfo.ip,
+          ),
+          _InfoRow(
+            label: '归属地',
+            value: state.netInfo.locationText.isEmpty
+                ? '--'
+                : state.netInfo.locationText,
+          ),
+          _InfoRow(
+            label: '运营商',
+            value: _operLabel(state),
+          ),
+          if (AppPlatform.isMobile)
+            _InfoRow(
+              label: '定位省份',
+              value: _placeLabel(state),
+            ),
+        ],
       ),
-      children: [
-        const PageHeader(
-          title: '网络诊断',
-          subtitle: '连接情况 · 出口信息 · 延迟 · DNS',
-        ),
-          SectionCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Text('网络环境', style: text.titleMedium),
-                    const Spacer(),
-                    TextButton.icon(
-                      onPressed: () async {
-                        await state.refreshLink();
-                        await state.refreshNetInfo();
-                        await state.refreshLocation();
-                      },
-                      icon: const Icon(Icons.refresh_rounded, size: 16),
-                      label: const Text('刷新'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                _InfoRow(
-                  label: '连接类型',
-                  value: _linkTypeLabel(state.link),
-                ),
-                if (state.link.detail.isNotEmpty)
-                  _InfoRow(label: '连接情况', value: state.link.detail),
-                _InfoRow(label: '本机地址', value: state.netInfo.localIp.isEmpty ? '--' : state.netInfo.localIp),
-                _InfoRow(label: '出口 IP', value: state.netInfo.ip.isEmpty ? '--' : state.netInfo.ip),
-                _InfoRow(
-                  label: '归属地',
-                  value: state.netInfo.locationText.isEmpty
-                      ? '--'
-                      : state.netInfo.locationText,
-                ),
-                _InfoRow(
-                  label: '运营商',
-                  value: _operLabel(state),
-                ),
-                _InfoRow(
-                  label: '定位省份',
-                  value: _placeLabel(state),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
+    );
 
-          // Ping
-          SectionCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(Icons.timer_outlined, size: 18, color: scheme.primary),
-                    const SizedBox(width: 8),
-                    Text('TCP 延迟', style: text.titleMedium),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '对目标端口做 5 次 TCP 握手，得到时延/抖动/丢包',
-                  style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      flex: 3,
-                      child: TextField(
-                        controller: _pingHost,
-                        decoration: const InputDecoration(
-                          labelText: '主机',
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      flex: 2,
-                      child: TextField(
-                        controller: _pingPort,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: '端口',
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton(
-                        onPressed: _pinging ? null : _runPing,
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(0, 46),
-                          shape: const StadiumBorder(),
-                        ),
-                        child: Text(_pinging ? '测量中…' : '开始测量'),
-                      ),
-                    ),
-                  ],
-                ),
-                if (_ping != null) ...[
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: StatTile(
-                          label: '平均',
-                          value: _ping!.avg.toStringAsFixed(1),
-                          unit: 'ms',
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: StatTile(
-                          label: '抖动',
-                          value: _ping!.jitter.toStringAsFixed(1),
-                          unit: 'ms',
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: StatTile(
-                          label: '丢包',
-                          value: _ping!.loss.toStringAsFixed(0),
-                          unit: '%',
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ],
-            ),
+    final pingCard = SectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.timer_outlined, size: 18, color: scheme.primary),
+              const SizedBox(width: 8),
+              Text('TCP 延迟', style: text.titleMedium),
+            ],
           ),
-          const SizedBox(height: 16),
-
-          // DNS
-          SectionCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(Icons.travel_explore_rounded,
-                        size: 18, color: scheme.primary),
-                    const SizedBox(width: 8),
-                    Text('DNS 解析', style: text.titleMedium),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _dnsHost,
+          const SizedBox(height: 6),
+          Text(
+            '对目标端口做 5 次 TCP 握手，得到时延/抖动/丢包',
+            style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: TextField(
+                  controller: _pingHost,
                   decoration: const InputDecoration(
-                    labelText: '域名',
+                    labelText: '主机',
                     isDense: true,
                   ),
                 ),
-                const SizedBox(height: 12),
-                FilledButton(
-                  onPressed: _dnsResolving ? null : _runDns,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 2,
+                child: TextField(
+                  controller: _pingPort,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: '端口',
+                    isDense: true,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton(
+                  onPressed: _pinging ? null : _runPing,
                   style: FilledButton.styleFrom(
-                    minimumSize: const Size(double.infinity, 46),
+                    minimumSize: const Size(0, 46),
                     shape: const StadiumBorder(),
                   ),
-                  child: Text(_dnsResolving ? '解析中…' : '解析'),
+                  child: Text(_pinging ? '测量中…' : '开始测量'),
                 ),
-                if (_dns != null) ...[
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Icon(
-                        _dns!.ok
-                            ? Icons.check_circle_rounded
-                            : Icons.error_outline_rounded,
-                        size: 18,
-                        color: _dns!.ok
-                            ? context.palette.success
-                            : scheme.error,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        '${_dns!.value}  ·  ${_dns!.subtitle}',
-                        style: text.bodyMedium,
-                      ),
-                    ],
+              ),
+            ],
+          ),
+          if (_ping != null) ...[
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: StatTile(
+                    label: '平均',
+                    value: _ping!.avg.toStringAsFixed(1),
+                    unit: 'ms',
                   ),
-                  if (_dns!.details.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text(
-                        _dns!.details.join('   '),
-                        style: text.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                ],
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: StatTile(
+                    label: '抖动',
+                    value: _ping!.jitter.toStringAsFixed(1),
+                    unit: 'ms',
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: StatTile(
+                    label: '丢包',
+                    value: _ping!.loss.toStringAsFixed(0),
+                    unit: '%',
+                  ),
+                ),
               ],
             ),
-          ),
-          const SizedBox(height: 16),
+          ],
+        ],
+      ),
+    );
 
-          // Reachability
-          SectionCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    final dnsCard = SectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.travel_explore_rounded,
+                size: 18,
+                color: scheme.primary,
+              ),
+              const SizedBox(width: 8),
+              Text('DNS 解析', style: text.titleMedium),
+            ],
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _dnsHost,
+            decoration: const InputDecoration(
+              labelText: '域名',
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: 12),
+          FilledButton(
+            onPressed: _dnsResolving ? null : _runDns,
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(double.infinity, 46),
+              shape: const StadiumBorder(),
+            ),
+            child: Text(_dnsResolving ? '解析中…' : '解析'),
+          ),
+          if (_dns != null) ...[
+            const SizedBox(height: 14),
+            Row(
               children: [
-                Row(
-                  children: [
-                    Icon(Icons.public_rounded, size: 18, color: scheme.primary),
-                    const SizedBox(width: 8),
-                    Text('连通质量', style: text.titleMedium),
-                    const Spacer(),
-                    TextButton(
-                      onPressed: _checkingReach ? null : _runReach,
-                      child: Text(_checkingReach ? '检测中' : '开始检测'),
-                    ),
-                  ],
+                Icon(
+                  _dns!.ok
+                      ? Icons.check_circle_rounded
+                      : Icons.error_outline_rounded,
+                  size: 18,
+                  color: _dns!.ok ? context.palette.success : scheme.error,
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(width: 8),
                 Text(
-                  '对国内主要骨干节点与公共 DNS 做一次握手探测',
-                  style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                  '${_dns!.value}  ·  ${_dns!.subtitle}',
+                  style: text.bodyMedium,
                 ),
-                if (_reachability != null) ...[
-                  const SizedBox(height: 10),
-                  for (final item in _reachability!)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Row(
+              ],
+            ),
+            if (_dns!.details.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  _dns!.details.join('   '),
+                  style: text.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+
+    final reachCard = SectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.public_rounded, size: 18, color: scheme.primary),
+              const SizedBox(width: 8),
+              Text('连通质量', style: text.titleMedium),
+              const Spacer(),
+              TextButton(
+                onPressed: _checkingReach ? null : _runReach,
+                child: Text(_checkingReach ? '检测中' : '开始检测'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '对国内主要骨干节点与公共 DNS 做一次握手探测',
+            style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+          if (_reachability != null) ...[
+            const SizedBox(height: 10),
+            for (final item in _reachability!)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  children: [
+                    Icon(
+                      item.ok
+                          ? Icons.circle
+                          : Icons.radio_button_unchecked,
+                      size: 9,
+                      color: item.ok ? context.palette.success : scheme.error,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(
-                            item.ok
-                                ? Icons.circle
-                                : Icons.radio_button_unchecked,
-                            size: 9,
-                            color: item.ok
-                                ? context.palette.success
-                                : scheme.error,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(item.title, style: text.bodyMedium),
-                                Text(
-                                  item.subtitle,
-                                  style: text.bodySmall?.copyWith(
-                                    color: scheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+                          Text(item.title, style: text.bodyMedium),
                           Text(
-                            item.value,
-                            style: text.titleSmall?.copyWith(
-                              fontFeatures: const [
-                                FontFeature.tabularFigures()
-                              ],
-                              color: item.ok
-                                  ? null
-                                  : scheme.error.withValues(alpha: 0.8),
+                            item.subtitle,
+                            style: text.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
                             ),
                           ),
                         ],
                       ),
                     ),
+                    Text(
+                      item.value,
+                      style: text.titleSmall?.copyWith(
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: item.ok
+                            ? null
+                            : scheme.error.withValues(alpha: 0.8),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 760;
+        final hPad = context.isExpanded ? 32.0 : 20.0;
+        return SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            hPad,
+            wide ? 12 : 4,
+            hPad,
+            bottomBarInset(context) + 28,
+          ),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1120),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const PageHeader(
+                    title: '网络诊断',
+                    subtitle: '连接情况 · 出口信息 · 延迟 · DNS',
+                  ),
+                  if (wide)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            children: [
+                              envCard,
+                              const SizedBox(height: 16),
+                              reachCard,
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 18),
+                        Expanded(
+                          child: Column(
+                            children: [
+                              pingCard,
+                              const SizedBox(height: 16),
+                              dnsCard,
+                            ],
+                          ),
+                        ),
+                      ],
+                    )
+                  else ...[
+                    envCard,
+                    const SizedBox(height: 16),
+                    pingCard,
+                    const SizedBox(height: 16),
+                    dnsCard,
+                    const SizedBox(height: 16),
+                    reachCard,
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
-      ],
+        );
+      },
     );
   }
 

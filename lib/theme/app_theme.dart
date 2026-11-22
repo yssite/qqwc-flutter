@@ -1,8 +1,18 @@
 /// Material 3 Expressive 设计系统：配色、形状、排版与弹簧动效。
 library;
 
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
+
+/// 全局强制简体中文区域，避免在 HK/TW/EN/JP 系统环境下回落到繁体或日文字形。
+const Locale kZhHansCn = Locale.fromSubtags(
+  languageCode: 'zh',
+  scriptCode: 'Hans',
+  countryCode: 'CN',
+);
 
 /// 全局动效 token（对齐 M3 Expressive 的 spatial / effects 时长）
 class AppFonts {
@@ -157,11 +167,41 @@ class AppTheme {
       outlineVariant: const Color(0xFF2A3140),
     );
     const palette = AppPalette.dark;
+    final isWindows = !kIsWeb && Platform.isWindows;
+    final isApple = !kIsWeb && (Platform.isIOS || Platform.isMacOS);
+    final primaryFont = isWindows ? 'Noto Sans SC' : null;
+    final fallbackFonts = isWindows
+        ? const [
+            'Noto Sans SC',
+            'Microsoft YaHei UI',
+            'Microsoft YaHei',
+            'Source Han Sans SC',
+            'Source Han Sans CN',
+            'HarmonyOS Sans SC',
+          ]
+        : isApple
+            ? const [
+                'PingFang SC',
+                'Noto Sans SC',
+                'Noto Sans CJK SC',
+                'Source Han Sans SC',
+              ]
+            : const [
+                'HarmonyOS Sans SC',
+                'Noto Sans SC',
+                'Noto Sans CJK SC',
+                'Source Han Sans SC',
+                'Microsoft YaHei UI',
+                'PingFang SC',
+              ];
+
     final base = ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
       brightness: Brightness.dark,
       scaffoldBackgroundColor: scheme.surface,
+      fontFamily: primaryFont,
+      fontFamilyFallback: fallbackFonts,
       splashFactory: InkSparkle.splashFactory,
       visualDensity: VisualDensity.standard,
     );
@@ -170,13 +210,8 @@ class AppTheme {
         .apply(
           bodyColor: scheme.onSurface,
           displayColor: scheme.onSurface,
-          fontFamilyFallback: const [
-            'HarmonyOS Sans SC',
-            'Noto Sans CJK SC',
-            'Source Han Sans SC',
-            'Microsoft YaHei',
-            'PingFang SC',
-          ],
+          fontFamily: primaryFont,
+          fontFamilyFallback: fallbackFonts,
         )
         .copyWith(
           displayLarge: base.textTheme.displayLarge?.copyWith(

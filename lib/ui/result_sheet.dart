@@ -7,26 +7,37 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../app.dart';
+import '../data/updater.dart';
 import '../engine/models.dart';
 import '../theme/app_theme.dart';
+import 'layout.dart';
 import 'widgets/common.dart';
 import 'widgets/net_tag.dart';
 import 'widgets/score_ring.dart';
 import 'widgets/sparkline.dart';
 
 Future<void> showResultSheet(BuildContext context, TestRecord record) {
-  return showModalBottomSheet<void>(
+  if (!context.useSideNav) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => ResultSheet(record: record),
+    );
+  }
+  return showAdaptiveModal<void>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    builder: (_) => ResultSheet(record: record),
+    maxDialogWidth: 460,
+    showDragHandle: false,
+    builder: (_) => ResultSheet(record: record, inDialog: true),
   );
 }
 
 class ResultSheet extends StatefulWidget {
-  const ResultSheet({super.key, required this.record});
+  const ResultSheet({super.key, required this.record, this.inDialog = false});
 
   final TestRecord record;
+  final bool inDialog;
 
   @override
   State<ResultSheet> createState() => _ResultSheetState();
@@ -45,16 +56,16 @@ class _ResultSheetState extends State<ResultSheet> {
     final palette = context.palette;
     final media = MediaQuery.of(context);
 
-    return DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.88,
-      minChildSize: 0.55,
-      maxChildSize: 0.96,
-      builder: (context, controller) {
-        return ListView(
-          controller: controller,
-          padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + media.padding.bottom),
-          children: [
+    Widget buildContent(ScrollController? controller) => ListView(
+      controller: controller,
+      shrinkWrap: widget.inDialog,
+      padding: EdgeInsets.fromLTRB(
+        20,
+        widget.inDialog ? 20 : 4,
+        20,
+        20 + (widget.inDialog ? 0 : media.padding.bottom),
+      ),
+      children: [
             Center(
               child: RepaintBoundary(
                 key: _captureKey,
@@ -275,7 +286,17 @@ class _ResultSheetState extends State<ResultSheet> {
             ),
           ],
         );
-      },
+
+    if (widget.inDialog) {
+      return buildContent(null);
+    }
+
+    return DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.88,
+      minChildSize: 0.55,
+      maxChildSize: 0.96,
+      builder: (context, controller) => buildContent(controller),
     );
   }
 
@@ -288,11 +309,27 @@ class _ResultSheetState extends State<ResultSheet> {
       final image = await boundary.toImage(pixelRatio: 2.4);
       final data = await image.toByteData(format: ui.ImageByteFormat.png);
       if (data == null) throw StateError('图片编码失败');
-      final dir = await getTemporaryDirectory();
+      Directory dir;
+      try {
+        dir = AppPlatform.isDesktop
+            ? await getApplicationDocumentsDirectory()
+            : await getTemporaryDirectory();
+      } catch (_) {
+        dir = Directory.systemTemp;
+      }
       final file = File(
-        '${dir.path}/globalspeed_${widget.record.id}.png',
+        '${dir.path}${Platform.pathSeparator}globalspeed_${widget.record.id}.png',
       );
       await file.writeAsBytes(data.buffer.asUint8List(), flush: true);
+      if (AppPlatform.isDesktop) {
+        await Updater.openContainingFolder(file.path);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('结果图已保存：${file.path}')),
+          );
+        }
+        return;
+      }
       await SharePlus.instance.share(
         ShareParams(
           files: [XFile(file.path, mimeType: 'image/png')],

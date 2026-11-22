@@ -8,9 +8,11 @@ import '../../app_state.dart';
 import '../../data/link_service.dart';
 import '../../engine/models.dart';
 import '../../theme/app_theme.dart';
+import '../layout.dart';
 import '../result_sheet.dart';
 import '../widgets/bottom_bar.dart';
 import '../widgets/brand_mark.dart';
+import '../widgets/common.dart';
 import '../widgets/needle_gauge.dart';
 import '../widgets/sparkline.dart';
 
@@ -94,6 +96,41 @@ class _SpeedPageState extends State<SpeedPage> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
+        final wide = width >= 700;
+
+        void triggerAction() {
+          HapticFeedback.lightImpact();
+          if (running) {
+            state.stopTest();
+          } else {
+            _shownRecordId = null;
+            _gaugeMax = 100;
+            // 每次点「开始测速」都重新按当前网络匹配节点：
+            // 上一轮节点的运营商/省份可能已经随换卡、切 WiFi 变了。
+            state.startTest();
+          }
+        }
+
+        if (wide) {
+          return _buildWideDashboard(
+            context: context,
+            constraints: constraints,
+            state: state,
+            live: live,
+            palette: palette,
+            running: running,
+            result: result,
+            uploadView: uploadView,
+            gaugeValue: gaugeValue,
+            gaugeLabel: gaugeLabel,
+            down: down,
+            up: up,
+            ping: ping,
+            failed: failed,
+            onAction: triggerAction,
+          );
+        }
+
         final short = constraints.maxHeight < 660;
         // 宽度与可用高度共同决定仪表盘尺寸：小屏/高 DPI 自动收一档，
         // 再配合外层滚动，保证「开始测速」永远可达。
@@ -177,18 +214,7 @@ class _SpeedPageState extends State<SpeedPage> {
             _PrimaryAction(
               running: running,
               done: live.phase == TestPhase.done,
-              onPressed: () {
-                HapticFeedback.lightImpact();
-                if (running) {
-                  state.stopTest();
-                } else {
-                  _shownRecordId = null;
-                  _gaugeMax = 100;
-                  // 每次点「开始测速」都重新按当前网络匹配节点：
-                  // 上一轮节点的运营商/省份可能已经随换卡、切 WiFi 变了。
-                  state.startTest();
-                }
-              },
+              onPressed: triggerAction,
             ),
           ],
         );
@@ -223,6 +249,284 @@ class _SpeedPageState extends State<SpeedPage> {
           ),
         );
       },
+    );
+  }
+
+  /// 桌面端 / 平板横屏双栏仪表台：左侧大尺寸指针仪表盘 + 主操作，右侧速率/延迟/实时曲线/服务器卡。
+  Widget _buildWideDashboard({
+    required BuildContext context,
+    required BoxConstraints constraints,
+    required AppState state,
+    required LiveTest live,
+    required AppPalette palette,
+    required bool running,
+    required TestRecord? result,
+    required bool uploadView,
+    required double gaugeValue,
+    required String gaugeLabel,
+    required double? down,
+    required double? up,
+    required PingStat ping,
+    required bool failed,
+    required VoidCallback onAction,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final expanded = context.isExpanded;
+    final hPad = expanded ? 36.0 : 24.0;
+    final gap = expanded ? 32.0 : 22.0;
+    final maxW = math.min(constraints.maxWidth - hPad * 2, 1100.0);
+    final leftColW = (maxW - gap) * 0.46;
+    final gaugeSide = math.min(
+      leftColW - 16,
+      math.min(constraints.maxHeight * 0.56, 390.0),
+    ).clamp(220.0, 390.0);
+
+    final liveSamples = (uploadView ? live.upSamples : live.downSamples)
+        .map((e) => e.speed)
+        .toList(growable: false);
+    final finalSamples = uploadView
+        ? (live.upResult?.samples ?? result?.up.samples ?? const <double>[])
+        : (live.downResult?.samples ??
+            result?.down.samples ??
+            const <double>[]);
+    final curveSamples = liveSamples.isNotEmpty ? liveSamples : finalSamples;
+
+    return SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 28),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: 1100,
+            minHeight: math.max(0, constraints.maxHeight - 44),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // 顶部栏：展开侧栏时左侧已有品牌，这里显示页面标题与链路芯片
+              Row(
+                children: [
+                  if (!expanded) ...[
+                    const BrandMark(size: 30),
+                    const SizedBox(width: 10),
+                  ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          expanded ? '网络测速' : 'Flutter 网测',
+                          style: text.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.3,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'CAICT 公开测速协议 · 结果仅保存在本机',
+                          style: text.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  _LinkChip(
+                    link: state.link,
+                    carrier: state.effectiveOper,
+                    onTap: widget.onOpenNetwork,
+                    maxTextWidth: 240,
+                  ),
+                ],
+              ),
+              SizedBox(height: expanded ? 28 : 20),
+
+              // 主双栏工作台
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  // 左栏：核心指针仪表盘 + 状态 + 开始/停止按钮
+                  Expanded(
+                    flex: 46,
+                    child: SectionCard(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: expanded ? 28 : 20,
+                        vertical: expanded ? 28 : 22,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IgnorePointer(
+                            child: SizedBox(
+                              width: gaugeSide,
+                              child: NeedleGauge(
+                                value: gaugeValue,
+                                maxValue: _gaugeMax,
+                                phase: live.phase,
+                                label: gaugeLabel,
+                                upload: uploadView,
+                                score: result?.score,
+                                grade: result?.grade,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          if (!failed)
+                            _StatusLine(live: live, running: running),
+                          if (failed) ...[
+                            const SizedBox(height: 6),
+                            _ErrorBanner(
+                              message: live.error!,
+                              onRetry: () {
+                                _shownRecordId = null;
+                                _gaugeMax = 100;
+                                state.startTest();
+                              },
+                            ),
+                          ],
+                          const SizedBox(height: 18),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 300),
+                            child: _PrimaryAction(
+                              running: running,
+                              done: live.phase == TestPhase.done,
+                              onPressed: onAction,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  SizedBox(width: gap),
+
+                  // 右栏：上下行读数 + 延迟/抖动/丢包 + 实时曲线 + 服务器/网络卡片
+                  Expanded(
+                    flex: 54,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SectionCard(
+                          padding: const EdgeInsets.fromLTRB(22, 20, 22, 18),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _DownUpRow(
+                                down: down,
+                                up: up,
+                                active: uploadView,
+                                palette: palette,
+                                running: running,
+                                numberSize: 36,
+                              ),
+                              const SizedBox(height: 16),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: StatTile(
+                                      label: '延迟',
+                                      value: ping.avg > 0
+                                          ? ping.avg.toStringAsFixed(0)
+                                          : '--',
+                                      unit: 'ms',
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: StatTile(
+                                      label: '抖动',
+                                      value: ping.jitter > 0
+                                          ? ping.jitter.toStringAsFixed(1)
+                                          : '--',
+                                      unit: 'ms',
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: StatTile(
+                                      label: '丢包',
+                                      value: ping.avg > 0
+                                          ? ping.loss.toStringAsFixed(0)
+                                          : '--',
+                                      unit: '%',
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        SectionCard(
+                          padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    uploadView
+                                        ? Icons.north_rounded
+                                        : Icons.show_chart_rounded,
+                                    size: 16,
+                                    color: uploadView
+                                        ? palette.uploadGradient.first
+                                        : palette.downloadGradient.first,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    uploadView ? '实时上行曲线' : '实时速率曲线',
+                                    style: text.labelLarge?.copyWith(
+                                      color: scheme.onSurface,
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  if (live.downResult != null && !uploadView)
+                                    Text(
+                                      '峰值 ${live.downResult!.max.toStringAsFixed(1)} Mbps',
+                                      style: text.labelSmall?.copyWith(
+                                        color: scheme.onSurfaceVariant,
+                                        fontFeatures: AppFonts.tabular,
+                                      ),
+                                    )
+                                  else if (live.upResult != null && uploadView)
+                                    Text(
+                                      '峰值 ${live.upResult!.max.toStringAsFixed(1)} Mbps',
+                                      style: text.labelSmall?.copyWith(
+                                        color: scheme.onSurfaceVariant,
+                                        fontFeatures: AppFonts.tabular,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              Sparkline(
+                                samples: curveSamples,
+                                colors: uploadView
+                                    ? palette.uploadGradient
+                                    : palette.downloadGradient,
+                                height: 92,
+                                emptyHint: '点击「开始测速」后显示实时速率波形',
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        _ServerRow(
+                          state: state,
+                          onOpenNodes: widget.onOpenNodes,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -291,11 +595,13 @@ class _LinkChip extends StatelessWidget {
     required this.link,
     required this.carrier,
     required this.onTap,
+    this.maxTextWidth = 150,
   });
 
   final LinkInfo link;
   final String carrier;
   final VoidCallback onTap;
+  final double maxTextWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -333,7 +639,7 @@ class _LinkChip extends StatelessWidget {
               Icon(icon, size: 14, color: scheme.onSurfaceVariant),
               const SizedBox(width: 6),
               ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 150),
+                constraints: BoxConstraints(maxWidth: maxTextWidth),
                 child: Text(
                   shown,
                   maxLines: 1,
@@ -359,6 +665,7 @@ class _DownUpRow extends StatelessWidget {
     required this.active,
     required this.palette,
     required this.running,
+    this.numberSize = 30,
   });
 
   final double? down;
@@ -366,6 +673,7 @@ class _DownUpRow extends StatelessWidget {
   final bool active;
   final AppPalette palette;
   final bool running;
+  final double numberSize;
 
   @override
   Widget build(BuildContext context) {
@@ -380,6 +688,7 @@ class _DownUpRow extends StatelessWidget {
             color: palette.downloadGradient.first,
             alignEnd: false,
             highlight: running && !active,
+            numberSize: numberSize,
           ),
         ),
         Container(
@@ -395,6 +704,7 @@ class _DownUpRow extends StatelessWidget {
             color: palette.uploadGradient.first,
             alignEnd: true,
             highlight: running && active,
+            numberSize: numberSize,
           ),
         ),
       ],
@@ -409,6 +719,7 @@ class _BigStat extends StatelessWidget {
     required this.color,
     required this.alignEnd,
     required this.highlight,
+    this.numberSize = 30,
   });
 
   final String label;
@@ -416,6 +727,7 @@ class _BigStat extends StatelessWidget {
   final Color color;
   final bool alignEnd;
   final bool highlight;
+  final double numberSize;
 
   @override
   Widget build(BuildContext context) {
@@ -469,7 +781,7 @@ class _BigStat extends StatelessWidget {
                   shown,
                   style: text.displaySmall?.copyWith(
                     fontFamily: AppFonts.mono,
-                    fontSize: 30,
+                    fontSize: numberSize,
                     fontWeight: FontWeight.w500,
                     letterSpacing: -2,
                     height: 1,
@@ -837,9 +1149,9 @@ class _PrimaryAction extends StatelessWidget {
     final text = Theme.of(context).textTheme;
 
     if (running) {
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      return Pressable(
         onTap: onPressed,
+        scale: 0.97,
         child: Container(
           height: 52,
           decoration: BoxDecoration(
@@ -858,9 +1170,9 @@ class _PrimaryAction extends StatelessWidget {
       );
     }
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return Pressable(
       onTap: onPressed,
+      scale: 0.97,
       child: Container(
         height: 52,
         decoration: BoxDecoration(

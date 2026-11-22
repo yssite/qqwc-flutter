@@ -5,15 +5,14 @@ import 'package:flutter/material.dart';
 
 import '../app.dart';
 import '../data/link_service.dart';
+import 'layout.dart';
 import 'widgets/common.dart';
 
 /// 返回 true 表示用户同意申请（随后由调用方发起系统弹窗）。
 Future<bool> showPermissionSheet(BuildContext context) async {
-  final ok = await showModalBottomSheet<bool>(
+  final ok = await showAdaptiveModal<bool>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
+    maxDialogWidth: 460,
     builder: (context) => const _PermissionSheet(),
   );
   return ok ?? false;
@@ -37,7 +36,9 @@ class _PermissionSheet extends StatelessWidget {
           Text('让结果更准一点', style: text.headlineSmall),
           const SizedBox(height: 6),
           Text(
-            '需要两项系统权限，都只在本机使用，不会上传任何位置或设备信息。',
+            AppPlatform.isIOS
+                ? '需要定位权限，只在本机用于省份节点匹配，不会上传任何位置信息。'
+                : '需要两项系统权限，都只在本机使用，不会上传任何位置或设备信息。',
             style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: 18),
@@ -47,13 +48,15 @@ class _PermissionSheet extends StatelessWidget {
             body: '用你实际所在的省份匹配就近测速节点。出口 IP 的归属地偶尔会落到隔壁地市，'
                 '定位可以纠正这一点；运营商仍然按出口 IP 判断。',
           ),
-          const SizedBox(height: 14),
-          const _PermissionItem(
-            icon: Icons.signal_cellular_alt_rounded,
-            title: '电话状态（只读网络信息）',
-            body: '读取当前网络制式（5G / 4G）、频段与运营商，用于首页和结果卡上的网络标识。'
-                '不会读取通话记录、短信或通讯录。',
-          ),
+          if (!AppPlatform.isIOS) ...[
+            const SizedBox(height: 14),
+            const _PermissionItem(
+              icon: Icons.signal_cellular_alt_rounded,
+              title: '电话状态（只读网络信息）',
+              body: '读取当前网络制式（5G / 4G）、频段与运营商，用于首页和结果卡上的网络标识。'
+                  '不会读取通话记录、短信或通讯录。',
+            ),
+          ],
           const SizedBox(height: 20),
           Row(
             children: [

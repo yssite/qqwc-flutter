@@ -3,8 +3,10 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../app.dart';
 import '../../app_state.dart';
+import '../../data/updater.dart';
 import '../../engine/models.dart';
 import '../../theme/app_theme.dart';
+import '../layout.dart';
 import '../result_sheet.dart';
 import '../widgets/bottom_bar.dart';
 import '../widgets/common.dart';
@@ -12,77 +14,193 @@ import '../widgets/net_tag.dart';
 import '../widgets/score_ring.dart';
 import '../widgets/sparkline.dart';
 
-class HistoryPage extends StatelessWidget {
+class HistoryPage extends StatefulWidget {
   const HistoryPage({super.key});
+
+  @override
+  State<HistoryPage> createState() => _HistoryPageState();
+}
+
+class _HistoryPageState extends State<HistoryPage> {
+  String? _selectedId;
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final records = state.history;
 
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 12, 0),
-          child: PageHeader(
-            title: '测速记录',
-            subtitle: records.isEmpty ? '还没有记录' : '共 ${records.length} 条 · 仅保存在本机',
-            trailing: PopupMenuButton<String>(
-              icon: const Icon(Icons.more_horiz_rounded),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-              ),
-              onSelected: (value) async {
-                if (value == 'export') {
-                  await _export(context, state);
-                } else if (value == 'clear') {
-                  await _clear(context, state);
-                }
-              },
-              itemBuilder: (context) => const [
-                PopupMenuItem(value: 'export', child: Text('导出 CSV')),
-                PopupMenuItem(value: 'clear', child: Text('清空记录')),
+    TestRecord? selected;
+    if (records.isNotEmpty) {
+      selected = records.firstWhere(
+        (r) => r.id == _selectedId,
+        orElse: () => records.first,
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final split = constraints.maxWidth >= 860;
+        final hPad = context.isExpanded ? 32.0 : 20.0;
+
+        final actions = split
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  FilledButton.tonalIcon(
+                    onPressed:
+                        records.isEmpty ? null : () => _export(context, state),
+                    icon: const Icon(Icons.download_rounded, size: 17),
+                    label: const Text('导出 CSV'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 38),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      shape: const StadiumBorder(),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  TextButton.icon(
+                    onPressed:
+                        records.isEmpty ? null : () => _clear(context, state),
+                    icon: const Icon(Icons.delete_outline_rounded, size: 17),
+                    label: const Text('清空'),
+                  ),
+                ],
+              )
+            : PopupMenuButton<String>(
+                icon: const Icon(Icons.more_horiz_rounded),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                onSelected: (value) async {
+                  if (value == 'export') {
+                    await _export(context, state);
+                  } else if (value == 'clear') {
+                    await _clear(context, state);
+                  }
+                },
+                itemBuilder: (context) => const [
+                  PopupMenuItem(value: 'export', child: Text('导出 CSV')),
+                  PopupMenuItem(value: 'clear', child: Text('清空记录')),
+                ],
+              );
+
+        return Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1180),
+            child: Column(
+              children: [
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    hPad,
+                    split ? 8 : 0,
+                    split ? hPad : 12,
+                    0,
+                  ),
+                  child: PageHeader(
+                    title: '测速记录',
+                    subtitle: records.isEmpty
+                        ? '还没有记录'
+                        : '共 ${records.length} 条 · 仅保存在本机',
+                    trailing: actions,
+                  ),
+                ),
+                Expanded(
+                  child: records.isEmpty
+                      ? _EmptyState()
+                      : split
+                          ? Padding(
+                              padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 20),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  // 左栏：记录列表
+                                  ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      minWidth: 340,
+                                      maxWidth: 430,
+                                    ),
+                                    child: ListView.separated(
+                                      padding: const EdgeInsets.only(
+                                        right: 6,
+                                        bottom: 12,
+                                      ),
+                                      itemCount: records.length,
+                                      separatorBuilder: (_, _) =>
+                                          const SizedBox(height: 10),
+                                      itemBuilder: (context, index) {
+                                        final record = records[index];
+                                        final isSelected =
+                                            selected?.id == record.id;
+                                        return _HistoryTile(
+                                          record: record,
+                                          selected: isSelected,
+                                          showDeleteButton: true,
+                                          onTap: () => setState(
+                                            () => _selectedId = record.id,
+                                          ),
+                                          onDelete: () =>
+                                              state.deleteRecord(record.id),
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                  const SizedBox(width: 20),
+                                  // 右栏：内联详情面板
+                                  Expanded(
+                                    child: selected == null
+                                        ? const SizedBox.shrink()
+                                        : _RecordDetailBody(
+                                            record: selected,
+                                            padding: const EdgeInsets.only(
+                                              bottom: 24,
+                                            ),
+                                            showShareHeader: true,
+                                          ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          : ListView.separated(
+                              padding: EdgeInsets.fromLTRB(
+                                hPad,
+                                8,
+                                hPad,
+                                bottomBarInset(context) + 24,
+                              ),
+                              itemCount: records.length,
+                              separatorBuilder: (context, index) =>
+                                  const SizedBox(height: 10),
+                              itemBuilder: (context, index) {
+                                final record = records[index];
+                                return Semantics(
+                                  button: true,
+                                  container: true,
+                                  excludeSemantics: true,
+                                  label:
+                                      '${record.timeText}，${record.node.hostname}，'
+                                      '下行 ${record.down.avg.toStringAsFixed(1)} Mbps，'
+                                      '上行 ${record.up.avg.toStringAsFixed(1)} Mbps，'
+                                      '评分 ${record.score} ${record.grade}',
+                                  child: _HistoryTile(
+                                    record: record,
+                                    onTap: () => Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) =>
+                                            RecordDetailPage(record: record),
+                                      ),
+                                    ),
+                                    onDelete: () =>
+                                        state.deleteRecord(record.id),
+                                  ),
+                                );
+                              },
+                            ),
+                ),
               ],
             ),
           ),
-        ),
-        Expanded(
-          child: records.isEmpty
-              ? _EmptyState()
-              : ListView.separated(
-                  padding: EdgeInsets.fromLTRB(
-                    20,
-                    8,
-                    20,
-                    bottomBarInset(context) + 24,
-                  ),
-                  itemCount: records.length,
-                  separatorBuilder: (context, index) => const SizedBox(height: 10),
-                  itemBuilder: (context, index) {
-                    final record = records[index];
-                    return Semantics(
-                      button: true,
-                      container: true,
-                      excludeSemantics: true,
-                      label:
-                          '${record.timeText}，${record.node.hostname}，'
-                          '下行 ${record.down.avg.toStringAsFixed(1)} Mbps，'
-                          '上行 ${record.up.avg.toStringAsFixed(1)} Mbps，'
-                          '评分 ${record.score} ${record.grade}',
-                      child: _HistoryTile(
-                        record: record,
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => RecordDetailPage(record: record),
-                          ),
-                        ),
-                        onDelete: () => state.deleteRecord(record.id),
-                      ),
-                    );
-                  },
-                ),
-        ),
-      ],
+        );
+      },
     );
   }
 
@@ -90,6 +208,15 @@ class HistoryPage extends StatelessWidget {
     if (state.history.isEmpty) return;
     try {
       final path = await state.exportHistory();
+      if (AppPlatform.isDesktop) {
+        await Updater.openContainingFolder(path);
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('已导出 CSV：$path')),
+          );
+        }
+        return;
+      }
       await SharePlus.instance.share(
         ShareParams(
           files: [XFile(path, mimeType: 'text/csv')],
@@ -164,11 +291,15 @@ class _HistoryTile extends StatelessWidget {
     required this.record,
     required this.onTap,
     required this.onDelete,
+    this.selected = false,
+    this.showDeleteButton = false,
   });
 
   final TestRecord record;
   final VoidCallback onTap;
   final VoidCallback onDelete;
+  final bool selected;
+  final bool showDeleteButton;
 
   @override
   Widget build(BuildContext context) {
@@ -192,13 +323,21 @@ class _HistoryTile extends StatelessWidget {
       child: Pressable(
         onTap: onTap,
         scale: 0.985,
-        child: Container(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
           padding: const EdgeInsets.fromLTRB(16, 12, 14, 12),
           decoration: BoxDecoration(
-            color: scheme.surfaceContainerLow,
+            color: selected
+                ? Color.alphaBlend(
+                    scheme.primary.withValues(alpha: 0.12),
+                    scheme.surfaceContainerLow,
+                  )
+                : scheme.surfaceContainerLow,
             borderRadius: BorderRadius.circular(24),
             border: Border.all(
-              color: scheme.outlineVariant.withValues(alpha: 0.3),
+              color: selected
+                  ? scheme.primary.withValues(alpha: 0.55)
+                  : scheme.outlineVariant.withValues(alpha: 0.3),
             ),
           ),
           child: Row(
@@ -309,7 +448,18 @@ class _HistoryTile extends StatelessWidget {
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right_rounded, color: scheme.outline),
+              if (showDeleteButton)
+                IconButton(
+                  tooltip: '删除记录',
+                  icon: Icon(
+                    Icons.delete_outline_rounded,
+                    size: 19,
+                    color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
+                  ),
+                  onPressed: onDelete,
+                )
+              else
+                Icon(Icons.chevron_right_rounded, color: scheme.outline),
             ],
           ),
         ),
@@ -419,10 +569,6 @@ class RecordDetailPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('测速详情'),
@@ -434,177 +580,224 @@ class RecordDetailPage extends StatelessWidget {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
-        children: [
-          SectionCard(
-            child: Row(
-              children: [
-                ScoreRing(
-                  score: record.score,
-                  grade: record.grade,
-                  size: 96,
-                  colors: palette.downloadGradient,
-                ),
-                const SizedBox(width: 18),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(record.timeText, style: text.titleMedium),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${record.node.hostname} · ${record.node.hostip}:${record.node.port}',
-                        style: text.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          if (record.oper.isNotEmpty ||
-                              record.node.oper.isNotEmpty)
-                            StatusPill(
-                              label: record.oper.isNotEmpty
-                                  ? record.oper
-                                  : record.node.oper,
-                              filled: true,
-                            ),
-                          if (record.netTag.isNotEmpty)
-                            NetTagPill(
-                              tag: record.netTag,
-                              kind: record.netKind,
-                              filled: true,
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: _RecordDetailBody(
+            record: record,
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
           ),
-          const SizedBox(height: 16),
-          SectionCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('下行', style: text.titleSmall),
-                const SizedBox(height: 4),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    Text(
-                      record.down.avg.toStringAsFixed(1),
-                      style: text.headlineMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: palette.downloadGradient.first,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    Text('Mbps', style: text.labelSmall),
-                    const Spacer(),
-                    Text(
-                      '峰值 ${record.down.max.toStringAsFixed(1)} Mbps',
-                      style: text.bodySmall?.copyWith(
-                        fontSize: 13,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Sparkline(
-                  samples: record.down.samples,
-                  colors: palette.downloadGradient,
-                  height: 100,
-                  emptyHint: '无采样数据',
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          SectionCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('上行', style: text.titleSmall),
-                const SizedBox(height: 4),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    Text(
-                      record.up.avg.toStringAsFixed(1),
-                      style: text.headlineMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: palette.uploadGradient.first,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    Text('Mbps', style: text.labelSmall),
-                    const Spacer(),
-                    Text(
-                      '峰值 ${record.up.max.toStringAsFixed(1)} Mbps',
-                      style: text.bodySmall?.copyWith(
-                        fontSize: 13,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Sparkline(
-                  samples: record.up.samples,
-                  colors: palette.uploadGradient,
-                  height: 100,
-                  emptyHint: '未测试上行',
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          SectionCard(
-            child: Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                _DetailMetric(
-                  label: '延迟',
-                  value: '${record.ping.avg.toStringAsFixed(1)} ms',
-                ),
-                _DetailMetric(
-                  label: '抖动',
-                  value: '${record.ping.jitter.toStringAsFixed(1)} ms',
-                ),
-                _DetailMetric(
-                  label: '丢包',
-                  value: '${record.ping.loss.toStringAsFixed(0)} %',
-                ),
-                _DetailMetric(
-                  label: 'DNS',
-                  value: record.dnsMs > 0
-                      ? '${record.dnsMs.toStringAsFixed(1)} ms'
-                      : '--',
-                ),
-                _DetailMetric(
-                  label: '本机 IP',
-                  value: record.net.isEmpty ? '--' : record.net,
-                ),
-                _DetailMetric(
-                  label: '会话',
-                  value: record.uuid.isEmpty
-                      ? '--'
-                      : '${record.uuid.split('-').first}…',
-                ),
-              ],
-            ),
-          ),
-        ],
+        ),
       ),
+    );
+  }
+}
+
+class _RecordDetailBody extends StatelessWidget {
+  const _RecordDetailBody({
+    required this.record,
+    required this.padding,
+    this.showShareHeader = false,
+  });
+
+  final TestRecord record;
+  final EdgeInsets padding;
+  final bool showShareHeader;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+
+    return ListView(
+      padding: padding,
+      children: [
+        SectionCard(
+          child: Row(
+            children: [
+              ScoreRing(
+                score: record.score,
+                grade: record.grade,
+                size: 96,
+                colors: palette.downloadGradient,
+              ),
+              const SizedBox(width: 18),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(record.timeText, style: text.titleMedium),
+                        ),
+                        if (showShareHeader)
+                          FilledButton.tonalIcon(
+                            onPressed: () => showResultSheet(context, record),
+                            icon: const Icon(Icons.ios_share_rounded, size: 16),
+                            label: Text(AppPlatform.isDesktop ? '结果图' : '分享'),
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(0, 34),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 12),
+                              shape: const StadiumBorder(),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${record.node.hostname} · ${record.node.hostip}:${record.node.port}',
+                      style: text.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        if (record.oper.isNotEmpty ||
+                            record.node.oper.isNotEmpty)
+                          StatusPill(
+                            label: record.oper.isNotEmpty
+                                ? record.oper
+                                : record.node.oper,
+                            filled: true,
+                          ),
+                        if (record.netTag.isNotEmpty)
+                          NetTagPill(
+                            tag: record.netTag,
+                            kind: record.netKind,
+                            filled: true,
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        SectionCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('下行', style: text.titleSmall),
+              const SizedBox(height: 4),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text(
+                    record.down.avg.toStringAsFixed(1),
+                    style: text.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: palette.downloadGradient.first,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Text('Mbps', style: text.labelSmall),
+                  const Spacer(),
+                  Text(
+                    '峰值 ${record.down.max.toStringAsFixed(1)} Mbps',
+                    style: text.bodySmall?.copyWith(
+                      fontSize: 13,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Sparkline(
+                samples: record.down.samples,
+                colors: palette.downloadGradient,
+                height: 100,
+                emptyHint: '无采样数据',
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        SectionCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('上行', style: text.titleSmall),
+              const SizedBox(height: 4),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text(
+                    record.up.avg.toStringAsFixed(1),
+                    style: text.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: palette.uploadGradient.first,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Text('Mbps', style: text.labelSmall),
+                  const Spacer(),
+                  Text(
+                    '峰值 ${record.up.max.toStringAsFixed(1)} Mbps',
+                    style: text.bodySmall?.copyWith(
+                      fontSize: 13,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Sparkline(
+                samples: record.up.samples,
+                colors: palette.uploadGradient,
+                height: 100,
+                emptyHint: '未测试上行',
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        SectionCard(
+          child: Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              _DetailMetric(
+                label: '延迟',
+                value: '${record.ping.avg.toStringAsFixed(1)} ms',
+              ),
+              _DetailMetric(
+                label: '抖动',
+                value: '${record.ping.jitter.toStringAsFixed(1)} ms',
+              ),
+              _DetailMetric(
+                label: '丢包',
+                value: '${record.ping.loss.toStringAsFixed(0)} %',
+              ),
+              _DetailMetric(
+                label: 'DNS',
+                value: record.dnsMs > 0
+                    ? '${record.dnsMs.toStringAsFixed(1)} ms'
+                    : '--',
+              ),
+              _DetailMetric(
+                label: '本机 IP',
+                value: record.net.isEmpty ? '--' : record.net,
+              ),
+              _DetailMetric(
+                label: '会话',
+                value: record.uuid.isEmpty
+                    ? '--'
+                    : '${record.uuid.split('-').first}…',
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

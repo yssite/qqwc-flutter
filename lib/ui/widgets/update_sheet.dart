@@ -5,14 +5,14 @@ import 'package:flutter/material.dart';
 
 import '../../app.dart';
 import '../../data/update_service.dart';
+import '../../data/updater.dart';
+import '../layout.dart';
 import 'markdown_text.dart';
 
 Future<void> showUpdateSheet(BuildContext context) {
-  return showModalBottomSheet<void>(
+  return showAdaptiveModal<void>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
+    maxDialogWidth: 500,
     builder: (_) => const UpdateSheet(),
   );
 }
@@ -115,17 +115,25 @@ class UpdateSheet extends StatelessWidget {
                 child: FilledButton.icon(
                   onPressed: s.busy ? null : s.primaryAction,
                   icon: Icon(
-                    s.phase == UpdatePhase.ready
-                        ? Icons.install_mobile_rounded
-                        : Icons.download_rounded,
+                    AppPlatform.isIOS
+                        ? Icons.open_in_new_rounded
+                        : s.phase == UpdatePhase.ready
+                            ? (Updater.supportsSelfInstall
+                                ? Icons.install_mobile_rounded
+                                : Icons.folder_open_rounded)
+                            : Icons.download_rounded,
                     size: 18,
                   ),
                   label: Text(
-                    s.phase == UpdatePhase.downloading
-                        ? '下载中…'
-                        : s.phase == UpdatePhase.ready
-                            ? '安装'
-                            : '下载并安装',
+                    AppPlatform.isIOS
+                        ? '前往发布页下载 .ipa'
+                        : s.phase == UpdatePhase.downloading
+                            ? '下载中…'
+                            : s.phase == UpdatePhase.ready
+                                ? (Updater.supportsSelfInstall ? '安装' : '打开安装包目录')
+                                : (Updater.supportsSelfInstall
+                                    ? '下载并安装'
+                                    : '下载安装包'),
                   ),
                   style: FilledButton.styleFrom(
                     minimumSize: const Size(0, 50),

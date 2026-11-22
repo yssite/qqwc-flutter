@@ -174,8 +174,12 @@ class UpdateService extends ChangeNotifier {
     }
   }
 
-  /// 卡片 / 弹层的主动作：已下载就安装，否则下载。
+  /// 卡片 / 弹层的主动作：iOS 跳转发布页侧载；Android/桌面端已下载就安装/打开目录，否则下载。
   Future<void> primaryAction() async {
+    if (Platform.isIOS) {
+      await openReleasePage();
+      return;
+    }
     if (phase == UpdatePhase.ready) {
       await install();
       return;
@@ -186,6 +190,13 @@ class UpdateService extends ChangeNotifier {
   Future<void> install() async {
     final f = file;
     if (f == null) return;
+    if (!Updater.supportsSelfInstall) {
+      final ok = await Updater.openContainingFolder(f.path);
+      phase = UpdatePhase.ready;
+      message = ok ? '已打开安装包所在目录：${f.path}' : '安装包已保存到：${f.path}';
+      notifyListeners();
+      return;
+    }
     if (!await Updater.canInstall()) {
       message = '需要允许「安装未知应用」，已跳转到设置';
       await Updater.openInstallSettings();

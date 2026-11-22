@@ -294,8 +294,17 @@ class AppState extends ChangeNotifier {
 
   bool get locating => permissions.location && place == null;
 
+  bool _disposed = false;
+
+  @override
+  void notifyListeners() {
+    if (_disposed) return;
+    super.notifyListeners();
+  }
+
   @override
   void dispose() {
+    _disposed = true;
     _linkTimer?.cancel();
     _linkChanges?.cancel();
     unawaited(disposeEngine());

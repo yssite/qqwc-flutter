@@ -4,6 +4,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../data/update_service.dart';
+import '../layout.dart';
 import 'common.dart';
 import 'update_sheet.dart';
 
@@ -216,8 +217,8 @@ void showUpdateBanner(BuildContext context) {
       behavior: SnackBarBehavior.floating,
       backgroundColor: scheme.surfaceContainerHigh,
       elevation: 0,
-      // 抬到底部导航栏之上，避免被胶囊挡住
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 92),
+      // 窄屏抬到底部导航栏之上，避免被胶囊挡住；宽屏使用侧栏时贴底即可
+      margin: EdgeInsets.fromLTRB(16, 0, 16, context.useSideNav ? 20 : 92),
       padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
