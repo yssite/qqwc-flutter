@@ -87,8 +87,14 @@ class SettingsPage extends StatelessWidget {
             title: const Text('跳过上行测速'),
             subtitle: const Text('只测下行，耗时减半'),
             value: settings.skipUpload,
-            onChanged: (v) =>
-                state.updateSettings((s) => s.skipUpload = v),
+            onChanged: (v) => state.updateSettings((s) => s.skipUpload = v),
+          ),
+          SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('速率单位'),
+            subtitle: const Text('MB/s（Mbps ÷ 8）'),
+            value: settings.speedInMBps,
+            onChanged: (v) => state.updateSettings((s) => s.speedInMBps = v),
           ),
         ],
       ),
@@ -529,16 +535,20 @@ class _Title extends StatelessWidget {
           child: Icon(icon, size: 18, color: scheme.onPrimaryContainer),
         ),
         const SizedBox(width: 12),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: text.titleMedium),
-            if (subtitle != null)
-              Text(
-                subtitle!,
-                style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-          ],
+        Flexible(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: text.titleMedium),
+              if (subtitle != null)
+                Text(
+                  subtitle!,
+                  style: text.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+            ],
+          ),
         ),
       ],
     );

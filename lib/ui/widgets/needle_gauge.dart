@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 
 import '../../engine/models.dart';
 import '../../theme/app_theme.dart';
+import '../speed_format.dart';
 
 class NeedleGauge extends StatelessWidget {
   const NeedleGauge({
@@ -21,6 +22,7 @@ class NeedleGauge extends StatelessWidget {
     this.score,
     this.grade,
     this.upload = false,
+    this.speedInMBps = false,
   });
 
   final double value;
@@ -30,6 +32,7 @@ class NeedleGauge extends StatelessWidget {
   final int? score;
   final String? grade;
   final bool upload;
+  final bool speedInMBps;
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +43,7 @@ class NeedleGauge extends StatelessWidget {
     final idle = phase == TestPhase.idle;
     final spokenValue = idle
         ? '待机'
-        : '${value >= 1000 ? value.toStringAsFixed(0) : value.toStringAsFixed(1)} Mbps';
+        : formatSpeed(value, speedInMBps, compactMbps: true).label;
 
     return Semantics(
       label: '速度仪表盘，${label.isEmpty ? '待机' : label}',
@@ -61,6 +64,7 @@ class NeedleGauge extends StatelessWidget {
                   painter: _GaugePainter(
                     value: animated,
                     maxValue: maxValue,
+                    speedInMBps: speedInMBps,
                     colors: colors,
                     track: dark
                         ? const Color(0xFF1A2438)
@@ -76,6 +80,7 @@ class NeedleGauge extends StatelessWidget {
                   child: _Readout(
                     value: animated,
                     phase: phase,
+                    speedInMBps: speedInMBps,
                     label: label,
                     score: score,
                     grade: grade,
@@ -98,6 +103,7 @@ class _Readout extends StatelessWidget {
   const _Readout({
     required this.value,
     required this.phase,
+    required this.speedInMBps,
     required this.label,
     required this.score,
     required this.grade,
@@ -109,6 +115,7 @@ class _Readout extends StatelessWidget {
 
   final double value;
   final TestPhase phase;
+  final bool speedInMBps;
   final String label;
   final int? score;
   final String? grade;
@@ -126,60 +133,62 @@ class _Readout extends StatelessWidget {
         ? Colors.white.withValues(alpha: 0.52)
         : scheme.onSurfaceVariant;
 
-    final valueText = idle
-        ? '0.0'
-        : (value >= 1000 ? value.toStringAsFixed(0) : value.toStringAsFixed(1));
+    final speed = formatSpeed(idle ? 0 : value, speedInMBps, compactMbps: true);
 
     return Align(
       alignment: Alignment.topCenter,
       child: Padding(
         padding: EdgeInsets.only(top: side * 0.565),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              valueText,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: AppFonts.mono,
-                fontSize: side * 0.155,
-                fontWeight: FontWeight.w500,
-                letterSpacing: -3,
-                height: 1,
-                color: onColor,
-                fontFeatures: AppFonts.tabular,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.topCenter,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                speed.text,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: AppFonts.mono,
+                  fontSize: side * 0.155,
+                  fontWeight: FontWeight.w500,
+                  letterSpacing: -3,
+                  height: 1,
+                  color: onColor,
+                  fontFeatures: AppFonts.tabular,
+                ),
               ),
-            ),
-            SizedBox(height: side * 0.016),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  phase == TestPhase.upload
-                      ? Icons.north_rounded
-                      : Icons.south_rounded,
-                  size: side * 0.038,
-                  color: idle ? subColor : accent,
-                ),
-                SizedBox(width: side * 0.012),
-                Text(
-                  'Mbps',
-                  style: text.labelSmall?.copyWith(
-                    color: subColor,
-                    letterSpacing: 1.2,
-                    fontWeight: FontWeight.w500,
+              SizedBox(height: side * 0.016),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    phase == TestPhase.upload
+                        ? Icons.north_rounded
+                        : Icons.south_rounded,
+                    size: side * 0.038,
+                    color: idle ? subColor : accent,
                   ),
-                ),
-                if (!idle) ...[
-                  SizedBox(width: side * 0.02),
+                  SizedBox(width: side * 0.012),
                   Text(
-                    '· $label',
-                    style: text.labelSmall?.copyWith(color: subColor),
+                    speed.unit,
+                    style: text.labelSmall?.copyWith(
+                      color: subColor,
+                      letterSpacing: 1.2,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
+                  if (!idle) ...[
+                    SizedBox(width: side * 0.02),
+                    Text(
+                      '· $label',
+                      style: text.labelSmall?.copyWith(color: subColor),
+                    ),
+                  ],
                 ],
-              ],
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -190,6 +199,7 @@ class _GaugePainter extends CustomPainter {
   _GaugePainter({
     required this.value,
     required this.maxValue,
+    required this.speedInMBps,
     required this.colors,
     required this.track,
     required this.tickColor,
@@ -199,6 +209,7 @@ class _GaugePainter extends CustomPainter {
 
   final double value;
   final double maxValue;
+  final bool speedInMBps;
   final List<Color> colors;
   final Color track;
   final Color tickColor;
@@ -380,9 +391,12 @@ class _GaugePainter extends CustomPainter {
     canvas.drawCircle(center, stroke * 0.16, Paint()..color = needleColor);
   }
 
-  String _fmtTick(double v) => v >= 1000
-      ? '${(v / 1000).toStringAsFixed(v % 1000 == 0 ? 0 : 1)}k'
-      : v.toStringAsFixed(0);
+  String _fmtTick(double v) {
+    if (speedInMBps) return formatSpeed(v, true).text;
+    return v >= 1000
+        ? '${(v / 1000).toStringAsFixed(v % 1000 == 0 ? 0 : 1)}k'
+        : v.toStringAsFixed(0);
+  }
 
   /// 仪表盘只负责绘制，不参与命中测试（否则会吞掉下方卡片的点击）
   @override
@@ -392,6 +406,7 @@ class _GaugePainter extends CustomPainter {
   bool shouldRepaint(covariant _GaugePainter old) =>
       old.value != value ||
       old.maxValue != maxValue ||
+      old.speedInMBps != speedInMBps ||
       old.colors != colors ||
       old.track != track;
 }

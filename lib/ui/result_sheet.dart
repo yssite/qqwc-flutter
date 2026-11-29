@@ -11,6 +11,7 @@ import '../data/updater.dart';
 import '../engine/models.dart';
 import '../theme/app_theme.dart';
 import 'layout.dart';
+import 'speed_format.dart';
 import 'widgets/common.dart';
 import 'widgets/net_tag.dart';
 import 'widgets/score_ring.dart';
@@ -51,6 +52,7 @@ class _ResultSheetState extends State<ResultSheet> {
   Widget build(BuildContext context) {
     final record = widget.record;
     final state = AppScope.of(context);
+    final speedInMBps = state.settings.speedInMBps;
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     final palette = context.palette;
@@ -92,23 +94,29 @@ class _ResultSheetState extends State<ResultSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          Text(
-                            'Flutter 网测',
-                            style: text.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.2,
+                      SizedBox(
+                        width: double.infinity,
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 4,
+                          children: [
+                            Text(
+                              'Flutter 网测',
+                              style: text.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.2,
+                              ),
                             ),
-                          ),
-                          const Spacer(),
-                          Text(
-                            record.timeText,
-                            style: text.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
+                            Text(
+                              record.timeText,
+                              style: text.bodySmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                       const SizedBox(height: 18),
                       Row(
@@ -176,7 +184,11 @@ class _ResultSheetState extends State<ResultSheet> {
                           Expanded(
                             child: _BigMetric(
                               label: '下行',
-                              value: record.down.avg,
+                              speed: formatSpeed(
+                                record.down.avg,
+                                speedInMBps,
+                                compactMbps: true,
+                              ),
                               color: palette.downloadGradient.first,
                             ),
                           ),
@@ -188,7 +200,11 @@ class _ResultSheetState extends State<ResultSheet> {
                           Expanded(
                             child: _BigMetric(
                               label: '上行',
-                              value: record.up.avg,
+                              speed: formatSpeed(
+                                record.up.avg,
+                                speedInMBps,
+                                compactMbps: true,
+                              ),
                               color: palette.uploadGradient.first,
                               alignEnd: true,
                             ),
@@ -206,11 +222,19 @@ class _ResultSheetState extends State<ResultSheet> {
                         children: [
                           _MiniStat(
                             label: '峰值下行',
-                            value: '${_num(record.down.max)} Mbps',
+                            value: formatSpeed(
+                              record.down.max,
+                              speedInMBps,
+                              compactMbps: true,
+                            ).label,
                           ),
                           _MiniStat(
                             label: '峰值上行',
-                            value: '${_num(record.up.max)} Mbps',
+                            value: formatSpeed(
+                              record.up.max,
+                              speedInMBps,
+                              compactMbps: true,
+                            ).label,
                           ),
                           _MiniStat(
                             label: '抖动',
@@ -301,6 +325,11 @@ class _ResultSheetState extends State<ResultSheet> {
   }
 
   Future<void> _share() async {
+    final state = AppScope.of(context, listen: false);
+    final speedInMBps = state.settings.speedInMBps;
+    final record = widget.record;
+    final down = formatSpeed(record.down.avg, speedInMBps, compactMbps: true);
+    final up = formatSpeed(record.up.avg, speedInMBps, compactMbps: true);
     setState(() => _sharing = true);
     try {
       final boundary =
@@ -333,9 +362,9 @@ class _ResultSheetState extends State<ResultSheet> {
       await SharePlus.instance.share(
         ShareParams(
           files: [XFile(file.path, mimeType: 'image/png')],
-          text: 'Flutter 网测 · 下行 ${_num(widget.record.down.avg)} Mbps / '
-              '上行 ${_num(widget.record.up.avg)} Mbps / '
-              '延迟 ${_num(widget.record.ping.avg)} ms',
+          text: 'Flutter 网测 · 下行 ${down.label} / '
+              '上行 ${up.label} / '
+              '延迟 ${_num(record.ping.avg)} ms',
         ),
       );
     } catch (e) {
@@ -356,13 +385,13 @@ class _ResultSheetState extends State<ResultSheet> {
 class _BigMetric extends StatelessWidget {
   const _BigMetric({
     required this.label,
-    required this.value,
+    required this.speed,
     required this.color,
     this.alignEnd = false,
   });
 
   final String label;
-  final double value;
+  final SpeedDisplay speed;
   final Color color;
   final bool alignEnd;
 
@@ -391,7 +420,7 @@ class _BigMetric extends StatelessWidget {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
-                  value.toStringAsFixed(value >= 1000 ? 0 : 1),
+                  speed.text,
                   style: text.displaySmall?.copyWith(
                     fontSize: 38,
                     fontWeight: FontWeight.w700,
@@ -403,9 +432,12 @@ class _BigMetric extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 4),
-            Text('Mbps', style: text.labelSmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            )),
+            Text(
+              speed.unit,
+              style: text.labelSmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
           ],
         ),
       ],
@@ -475,18 +507,27 @@ class _MiniStat extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(label,
-            style: text.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          style: text.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-        ),
-      ],
+    return MetricDetails(
+      label: '$label $value',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: text.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: text.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

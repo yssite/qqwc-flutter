@@ -11,8 +11,8 @@ import 'package:flutter/services.dart';
 
 import 'province_geo.dart';
 
-const String kAppVersionName = '1.3.5';
-const int kAppVersionCode = 13500;
+const String kAppVersionName = '1.3.6';
+const int kAppVersionCode = 13600;
 
 enum LinkKind { wifi, cellular, ethernet, vpn, other, none }
 

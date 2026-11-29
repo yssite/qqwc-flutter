@@ -145,6 +145,39 @@ class SectionHeader extends StatelessWidget {
   }
 }
 
+/// 长按或通过读屏查看完整指标。
+class MetricDetails extends StatefulWidget {
+  const MetricDetails({super.key, required this.label, required this.child});
+
+  final String label;
+  final Widget child;
+
+  @override
+  State<MetricDetails> createState() => _MetricDetailsState();
+}
+
+class _MetricDetailsState extends State<MetricDetails> {
+  final _tooltipKey = GlobalKey<TooltipState>();
+
+  void _showDetails() => _tooltipKey.currentState?.ensureTooltipVisible();
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: widget.label,
+      excludeSemantics: true,
+      onLongPress: _showDetails,
+      child: Tooltip(
+        key: _tooltipKey,
+        message: widget.label,
+        excludeFromSemantics: true,
+        triggerMode: TooltipTriggerMode.manual,
+        child: Pressable(onLongPress: _showDetails, child: widget.child),
+      ),
+    );
+  }
+}
+
 /// 指标块：标签 + 数值 + 单位
 class StatTile extends StatelessWidget {
   const StatTile({
@@ -166,61 +199,74 @@ class StatTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              if (icon != null) ...[
-                Icon(icon, size: 14, color: accent ?? scheme.onSurfaceVariant),
-                const SizedBox(width: 4),
-              ],
-              Text(
-                label,
-                style: text.labelSmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  letterSpacing: 0.2,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Flexible(
-                child: Text(
-                  value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: text.titleLarge?.copyWith(
-                    color: accent,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
-              if (unit.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(left: 3),
-                  child: Text(
-                    unit,
+    return MetricDetails(
+      label: unit.isEmpty ? '$label $value' : '$label $value $unit',
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (icon != null) ...[
+                    Icon(
+                      icon,
+                      size: 14,
+                      color: accent ?? scheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 4),
+                  ],
+                  Text(
+                    label,
                     style: text.labelSmall?.copyWith(
                       color: scheme.onSurfaceVariant,
+                      letterSpacing: 0.2,
                     ),
                   ),
-                ),
-            ],
-          ),
-        ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 4),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text(
+                    value,
+                    style: text.titleLarge?.copyWith(
+                      color: accent,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  if (unit.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 3),
+                      child: Text(
+                        unit,
+                        style: text.labelSmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -301,10 +347,12 @@ class StatusPill extends StatelessWidget {
             Icon(icon, size: 14, color: c),
             const SizedBox(width: 5),
           ],
-          Text(
-            label,
-            style: Theme.of(context).textTheme.labelMedium
-                ?.copyWith(color: c, fontWeight: FontWeight.w600),
+          Flexible(
+            child: Text(
+              label,
+              style: Theme.of(context).textTheme.labelMedium
+                  ?.copyWith(color: c, fontWeight: FontWeight.w600),
+            ),
           ),
         ],
       ),

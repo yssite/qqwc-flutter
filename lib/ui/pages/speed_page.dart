@@ -10,6 +10,7 @@ import '../../engine/models.dart';
 import '../../theme/app_theme.dart';
 import '../layout.dart';
 import '../result_sheet.dart';
+import '../speed_format.dart';
 import '../widgets/bottom_bar.dart';
 import '../widgets/brand_mark.dart';
 import '../widgets/common.dart';
@@ -42,6 +43,7 @@ class _SpeedPageState extends State<SpeedPage> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final live = state.live;
+    final speedInMBps = state.settings.speedInMBps;
     final palette = context.palette;
 
     _maybeShowResult(state);
@@ -154,6 +156,7 @@ class _SpeedPageState extends State<SpeedPage> {
               active: uploadView,
               palette: palette,
               running: running,
+              speedInMBps: speedInMBps,
             ),
             const SizedBox(height: 8),
             _MiniStats(ping: ping),
@@ -180,6 +183,7 @@ class _SpeedPageState extends State<SpeedPage> {
                     phase: live.phase,
                     label: gaugeLabel,
                     upload: uploadView,
+                    speedInMBps: speedInMBps,
                     score: result?.score,
                     grade: result?.grade,
                   ),
@@ -272,6 +276,7 @@ class _SpeedPageState extends State<SpeedPage> {
   }) {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
+    final speedInMBps = state.settings.speedInMBps;
     final expanded = context.isExpanded;
     final hPad = expanded ? 36.0 : 24.0;
     final gap = expanded ? 32.0 : 22.0;
@@ -367,6 +372,7 @@ class _SpeedPageState extends State<SpeedPage> {
                                 phase: live.phase,
                                 label: gaugeLabel,
                                 upload: uploadView,
+                                speedInMBps: speedInMBps,
                                 score: result?.score,
                                 grade: result?.grade,
                               ),
@@ -420,6 +426,7 @@ class _SpeedPageState extends State<SpeedPage> {
                                 palette: palette,
                                 running: running,
                                 numberSize: 36,
+                                speedInMBps: speedInMBps,
                               ),
                               const SizedBox(height: 16),
                               Row(
@@ -485,7 +492,7 @@ class _SpeedPageState extends State<SpeedPage> {
                                   const Spacer(),
                                   if (live.downResult != null && !uploadView)
                                     Text(
-                                      '峰值 ${live.downResult!.max.toStringAsFixed(1)} Mbps',
+                                      '峰值 ${formatSpeed(live.downResult!.max, speedInMBps).label}',
                                       style: text.labelSmall?.copyWith(
                                         color: scheme.onSurfaceVariant,
                                         fontFeatures: AppFonts.tabular,
@@ -493,7 +500,7 @@ class _SpeedPageState extends State<SpeedPage> {
                                     )
                                   else if (live.upResult != null && uploadView)
                                     Text(
-                                      '峰值 ${live.upResult!.max.toStringAsFixed(1)} Mbps',
+                                      '峰值 ${formatSpeed(live.upResult!.max, speedInMBps).label}',
                                       style: text.labelSmall?.copyWith(
                                         color: scheme.onSurfaceVariant,
                                         fontFeatures: AppFonts.tabular,
@@ -665,6 +672,7 @@ class _DownUpRow extends StatelessWidget {
     required this.active,
     required this.palette,
     required this.running,
+    required this.speedInMBps,
     this.numberSize = 30,
   });
 
@@ -673,6 +681,7 @@ class _DownUpRow extends StatelessWidget {
   final bool active;
   final AppPalette palette;
   final bool running;
+  final bool speedInMBps;
   final double numberSize;
 
   @override
@@ -689,6 +698,7 @@ class _DownUpRow extends StatelessWidget {
             alignEnd: false,
             highlight: running && !active,
             numberSize: numberSize,
+            speedInMBps: speedInMBps,
           ),
         ),
         Container(
@@ -705,6 +715,7 @@ class _DownUpRow extends StatelessWidget {
             alignEnd: true,
             highlight: running && active,
             numberSize: numberSize,
+            speedInMBps: speedInMBps,
           ),
         ),
       ],
@@ -719,6 +730,7 @@ class _BigStat extends StatelessWidget {
     required this.color,
     required this.alignEnd,
     required this.highlight,
+    required this.speedInMBps,
     this.numberSize = 30,
   });
 
@@ -727,17 +739,15 @@ class _BigStat extends StatelessWidget {
   final Color color;
   final bool alignEnd;
   final bool highlight;
+  final bool speedInMBps;
   final double numberSize;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
-    final shown = value == null || value! <= 0
-        ? '--'
-        : (value! >= 1000
-              ? value!.toStringAsFixed(0)
-              : value!.toStringAsFixed(1));
+    final speed = formatSpeed(value ?? 0, speedInMBps, compactMbps: true);
+    final shown = value == null || value! <= 0 ? '--' : speed.text;
 
     return Column(
       crossAxisAlignment: alignEnd
@@ -793,7 +803,7 @@ class _BigStat extends StatelessWidget {
             ),
             const SizedBox(width: 4),
             Text(
-              'Mbps',
+              speed.unit,
               style: text.labelSmall?.copyWith(
                 color: scheme.onSurfaceVariant.withValues(alpha: 0.8),
               ),
@@ -815,24 +825,32 @@ class _MiniStats extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
 
-    Widget item(String label, String value) => Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          '$label ',
-          style: text.labelSmall?.copyWith(
-            color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
+    Widget item(String label, String value) => Flexible(
+      child: MetricDetails(
+        label: '$label $value',
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '$label ',
+                style: text.labelSmall?.copyWith(
+                  color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
+                ),
+              ),
+              Text(
+                value,
+                style: text.labelMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
           ),
         ),
-        Text(
-          value,
-          style: text.labelMedium?.copyWith(
-            color: scheme.onSurfaceVariant,
-            fontWeight: FontWeight.w600,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-      ],
+      ),
     );
 
     return Row(

@@ -174,7 +174,7 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
                     unit: 'ms',
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 6),
                 Expanded(
                   child: StatTile(
                     label: '抖动',
@@ -182,7 +182,7 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
                     unit: 'ms',
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 6),
                 Expanded(
                   child: StatTile(
                     label: '丢包',
@@ -270,8 +270,7 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
             children: [
               Icon(Icons.public_rounded, size: 18, color: scheme.primary),
               const SizedBox(width: 8),
-              Text('连通质量', style: text.titleMedium),
-              const Spacer(),
+              Expanded(child: Text('连通质量', style: text.titleMedium)),
               TextButton(
                 onPressed: _checkingReach ? null : _runReach,
                 child: Text(_checkingReach ? '检测中' : '开始检测'),
