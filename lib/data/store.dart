@@ -21,6 +21,7 @@ class AppSettings {
     this.downThreads = 8,
     this.upThreads = 4,
     this.skipUpload = false,
+    this.speedInMBps = false,
     this.ipv6 = false,
     this.deviceId = '',
     String? model,
@@ -41,6 +42,7 @@ class AppSettings {
   int downThreads;
   int upThreads;
   bool skipUpload;
+  bool speedInMBps;
   bool ipv6;
   String deviceId;
   String model;
@@ -75,6 +77,7 @@ class AppSettings {
     'downThreads': downThreads,
     'upThreads': upThreads,
     'skipUpload': skipUpload,
+    'speedInMBps': speedInMBps,
     'ipv6': ipv6,
     'deviceId': deviceId,
     'model': model,
@@ -96,6 +99,7 @@ class AppSettings {
     downThreads: (j['downThreads'] as num?)?.toInt() ?? 8,
     upThreads: (j['upThreads'] as num?)?.toInt() ?? 4,
     skipUpload: j['skipUpload'] as bool? ?? false,
+    speedInMBps: j['speedInMBps'] as bool? ?? false,
     ipv6: j['ipv6'] as bool? ?? false,
     deviceId: '${j['deviceId'] ?? ''}',
     model: '${j['model'] ?? AppPlatform.defaultModel}',

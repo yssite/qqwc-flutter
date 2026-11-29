@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
+import '../speed_format.dart';
 
 class SpeedGauge extends StatelessWidget {
   const SpeedGauge({
@@ -13,7 +14,7 @@ class SpeedGauge extends StatelessWidget {
     required this.value,
     required this.maxValue,
     required this.label,
-    required this.unit,
+    this.speedInMBps = false,
     this.gradient,
     this.active = true,
     this.size,
@@ -22,7 +23,7 @@ class SpeedGauge extends StatelessWidget {
   final double value;
   final double maxValue;
   final String label;
-  final String unit;
+  final bool speedInMBps;
   final List<Color>? gradient;
   final bool active;
   final double? size;
@@ -38,6 +39,8 @@ class SpeedGauge extends StatelessWidget {
         ? scheme.onSurface.withValues(alpha: 0.13)
         : scheme.surfaceContainerHighest.withValues(alpha: 0.85);
 
+    final speed = formatSpeed(value, speedInMBps);
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final side =
@@ -50,8 +53,13 @@ class SpeedGauge extends StatelessWidget {
             duration: const Duration(milliseconds: 480),
             curve: Curves.easeOutCubic,
             builder: (context, animated, _) {
+              final readout = formatSpeed(
+                animated,
+                speedInMBps,
+                compactMbps: true,
+              );
               return Semantics(
-                label: '当前速率 ${value.toStringAsFixed(1)} Mbps，$label',
+                label: '当前速率 ${speed.label}，$label',
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
@@ -81,9 +89,7 @@ class SpeedGauge extends StatelessWidget {
                             textBaseline: TextBaseline.alphabetic,
                             children: [
                               Text(
-                                animated >= 1000
-                                    ? animated.toStringAsFixed(0)
-                                    : animated.toStringAsFixed(1),
+                                readout.text,
                                 style: text.displayMedium?.copyWith(
                                   fontSize: side * 0.19,
                                   fontWeight: FontWeight.w700,
@@ -96,7 +102,7 @@ class SpeedGauge extends StatelessWidget {
                               Padding(
                                 padding: const EdgeInsets.only(left: 6),
                                 child: Text(
-                                  unit,
+                                  readout.unit,
                                   style: text.labelLarge?.copyWith(
                                     color: scheme.onSurfaceVariant,
                                     fontWeight: FontWeight.w600,

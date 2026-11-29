@@ -5,9 +5,9 @@ import 'package:globalspeed_mobile/theme/app_theme.dart';
 import 'package:globalspeed_mobile/ui/widgets/needle_gauge.dart';
 
 Widget _host(Widget child) => MaterialApp(
-      theme: AppTheme.dark(),
-      home: Scaffold(body: Center(child: child)),
-    );
+  theme: AppTheme.dark(),
+  home: Scaffold(body: Center(child: child)),
+);
 
 void main() {
   testWidgets('仪表盘暴露可读语义标签与数值', (tester) async {
@@ -29,6 +29,27 @@ void main() {
     expect(node.label, contains('下行速率'));
     expect(node.value, contains('123.4'));
 
+    handle.dispose();
+  });
+
+  testWidgets('仪表盘 MB/s 读数与读屏值一致', (tester) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(
+      _host(
+        const NeedleGauge(
+          value: 100,
+          maxValue: 500,
+          phase: TestPhase.download,
+          label: '下行速率',
+          speedInMBps: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('12.5'), findsOneWidget);
+    expect(find.text('MB/s'), findsOneWidget);
+    expect(tester.getSemantics(find.byType(NeedleGauge)).value, '12.5 MB/s');
     handle.dispose();
   });
 

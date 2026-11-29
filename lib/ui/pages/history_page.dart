@@ -8,6 +8,7 @@ import '../../engine/models.dart';
 import '../../theme/app_theme.dart';
 import '../layout.dart';
 import '../result_sheet.dart';
+import '../speed_format.dart';
 import '../widgets/bottom_bar.dart';
 import '../widgets/common.dart';
 import '../widgets/net_tag.dart';
@@ -28,6 +29,7 @@ class _HistoryPageState extends State<HistoryPage> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final records = state.history;
+    final speedInMBps = state.settings.speedInMBps;
 
     TestRecord? selected;
     if (records.isNotEmpty) {
@@ -172,14 +174,22 @@ class _HistoryPageState extends State<HistoryPage> {
                                   const SizedBox(height: 10),
                               itemBuilder: (context, index) {
                                 final record = records[index];
+                                final down = formatSpeed(
+                                  record.down.avg,
+                                  speedInMBps,
+                                );
+                                final up = formatSpeed(
+                                  record.up.avg,
+                                  speedInMBps,
+                                );
                                 return Semantics(
                                   button: true,
                                   container: true,
                                   excludeSemantics: true,
                                   label:
                                       '${record.timeText}，${record.node.hostname}，'
-                                      '下行 ${record.down.avg.toStringAsFixed(1)} Mbps，'
-                                      '上行 ${record.up.avg.toStringAsFixed(1)} Mbps，'
+                                      '下行 ${down.label}，'
+                                      '上行 ${up.label}，'
                                       '评分 ${record.score} ${record.grade}',
                                   child: _HistoryTile(
                                     record: record,
@@ -307,6 +317,8 @@ class _HistoryTile extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final palette = context.palette;
 
+    final speedInMBps = AppScope.of(context).settings.speedInMBps;
+
     return Dismissible(
       key: ValueKey(record.id),
       direction: DismissDirection.endToStart,
@@ -395,11 +407,13 @@ class _HistoryTile extends StatelessWidget {
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        Text(
-                          record.shortTimeText,
-                          style: text.bodySmall?.copyWith(
-                            fontSize: 13,
-                            color: scheme.onSurfaceVariant,
+                        Flexible(
+                          child: Text(
+                            record.shortTimeText,
+                            style: text.bodySmall?.copyWith(
+                              fontSize: 13,
+                              color: scheme.onSurfaceVariant,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 6),
@@ -435,12 +449,20 @@ class _HistoryTile extends StatelessWidget {
                       children: [
                         _InlineMetric(
                           icon: Icons.south_rounded,
-                          value: record.down.avg,
+                          speed: formatSpeed(
+                            record.down.avg,
+                            speedInMBps,
+                            compactMbps: true,
+                          ),
                           color: palette.downloadGradient.first,
                         ),
                         _InlineMetric(
                           icon: Icons.north_rounded,
-                          value: record.up.avg,
+                          speed: formatSpeed(
+                            record.up.avg,
+                            speedInMBps,
+                            compactMbps: true,
+                          ),
                           color: palette.uploadGradient.first,
                         ),
                       ],
@@ -528,12 +550,12 @@ class _MiniTag extends StatelessWidget {
 class _InlineMetric extends StatelessWidget {
   const _InlineMetric({
     required this.icon,
-    required this.value,
+    required this.speed,
     required this.color,
   });
 
   final IconData icon;
-  final double value;
+  final SpeedDisplay speed;
   final Color color;
 
   @override
@@ -544,7 +566,7 @@ class _InlineMetric extends StatelessWidget {
         Icon(icon, size: 13, color: color),
         const SizedBox(width: 4),
         Text(
-          value.toStringAsFixed(value >= 1000 ? 0 : 1),
+          speed.text,
           style: Theme.of(context).textTheme.labelMedium?.copyWith(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
@@ -552,7 +574,7 @@ class _InlineMetric extends StatelessWidget {
               ),
         ),
         Text(
-          ' Mbps',
+          ' ${speed.unit}',
           style: Theme.of(context).textTheme.labelSmall?.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
@@ -609,6 +631,8 @@ class _RecordDetailBody extends StatelessWidget {
     final palette = context.palette;
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
+
+    final speedInMBps = AppScope.of(context).settings.speedInMBps;
 
     return ListView(
       padding: padding,
@@ -681,84 +705,20 @@ class _RecordDetailBody extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 16),
-        SectionCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('下行', style: text.titleSmall),
-              const SizedBox(height: 4),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  Text(
-                    record.down.avg.toStringAsFixed(1),
-                    style: text.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: palette.downloadGradient.first,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  Text('Mbps', style: text.labelSmall),
-                  const Spacer(),
-                  Text(
-                    '峰值 ${record.down.max.toStringAsFixed(1)} Mbps',
-                    style: text.bodySmall?.copyWith(
-                      fontSize: 13,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Sparkline(
-                samples: record.down.samples,
-                colors: palette.downloadGradient,
-                height: 100,
-                emptyHint: '无采样数据',
-              ),
-            ],
-          ),
+        _SpeedDetailCard(
+          label: '下行',
+          phase: record.down,
+          speedInMBps: speedInMBps,
+          colors: palette.downloadGradient,
+          emptyHint: '无采样数据',
         ),
         const SizedBox(height: 14),
-        SectionCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('上行', style: text.titleSmall),
-              const SizedBox(height: 4),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  Text(
-                    record.up.avg.toStringAsFixed(1),
-                    style: text.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: palette.uploadGradient.first,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  Text('Mbps', style: text.labelSmall),
-                  const Spacer(),
-                  Text(
-                    '峰值 ${record.up.max.toStringAsFixed(1)} Mbps',
-                    style: text.bodySmall?.copyWith(
-                      fontSize: 13,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Sparkline(
-                samples: record.up.samples,
-                colors: palette.uploadGradient,
-                height: 100,
-                emptyHint: '未测试上行',
-              ),
-            ],
-          ),
+        _SpeedDetailCard(
+          label: '上行',
+          phase: record.up,
+          speedInMBps: speedInMBps,
+          colors: palette.uploadGradient,
+          emptyHint: '未测试上行',
         ),
         const SizedBox(height: 14),
         SectionCard(
@@ -798,6 +758,80 @@ class _RecordDetailBody extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _SpeedDetailCard extends StatelessWidget {
+  const _SpeedDetailCard({
+    required this.label,
+    required this.phase,
+    required this.speedInMBps,
+    required this.colors,
+    required this.emptyHint,
+  });
+
+  final String label;
+  final SpeedPhase phase;
+  final bool speedInMBps;
+  final List<Color> colors;
+  final String emptyHint;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final average = formatSpeed(phase.avg, speedInMBps);
+    final peak = formatSpeed(phase.max, speedInMBps);
+    return SectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(label, style: text.titleSmall),
+          const SizedBox(height: 4),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Text(
+                      average.text,
+                      style: text.headlineMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: colors.first,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(average.unit, style: text.labelSmall),
+                  ],
+                ),
+              ),
+              Text(
+                '峰值 ${peak.label}',
+                style: text.bodySmall?.copyWith(
+                  fontSize: 13,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Sparkline(
+            samples: phase.samples,
+            colors: colors,
+            height: 100,
+            emptyHint: emptyHint,
+          ),
+        ],
+      ),
     );
   }
 }

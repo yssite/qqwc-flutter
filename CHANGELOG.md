@@ -2,6 +2,12 @@
 
 版本号与 Release 一致，APK 见 [Releases](https://github.com/yssite/qqwc-flutter/releases)。
 
+## v1.3.6
+
+- 修复窄屏或大字体下 TCP 延迟数字被省略的问题。诊断、测速首页和结果卡的小指标都支持长按查看完整数值（#1）。
+- 「设置 → 测速参数」新增速率单位开关。可在仪表盘、结果、历史记录和分享中显示 MB/s，默认显示 Mbps。CSV 仍以 Mbps 导出（#2）。
+- 提供 iOS 侧载 IPA 和 Windows、macOS、Linux 构建。
+
 ## v1.3.5
 
 - **回退到 debug 签名**：小范围分发、不上架商店，同一把钥匙才能让应用内更新直接覆盖安装
