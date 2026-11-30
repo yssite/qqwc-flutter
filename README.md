@@ -3,7 +3,7 @@
 对 CAICT「全球网测」Android 4.4.8 的公开测速协议做完整还原，用 **Flutter + Material 3 Expressive**
 重写的移动端测速工具。无广告、无账号，结果只保存在本机；全局深色，仪表盘参考 Speedtest 但保留 Material 3 语言。
 
-- 最新版本：**v1.3.6** · Android 7.0+（minSdk 24 / targetSdk 36）
+- 最新版本：**v1.3.7** · Android 7.0+（minSdk 24 / targetSdk 36）
 - 技术栈：Flutter 3.47 / Dart 3.13 · Material 3 Expressive · Kotlin 原生通道采集链路信息
 - 更新方式：内置「检查更新」，按 ABI 选包 + 分段并发下载，直接拉起系统安装器
 

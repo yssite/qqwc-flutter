@@ -2,6 +2,10 @@
 
 版本号与 Release 一致，APK 见 [Releases](https://github.com/yssite/qqwc-flutter/releases)。
 
+## v1.3.7
+
+- 使用与 v1.3.5 相同的 debug 签名密钥构建，修复 v1.3.6 无法覆盖安装的问题（签名不一致）。功能与 v1.3.6 相同。
+
 ## v1.3.6
 
 - 修复窄屏或大字体下 TCP 延迟数字被省略的问题。诊断、测速首页和结果卡的小指标都支持长按查看完整数值（#1）。
