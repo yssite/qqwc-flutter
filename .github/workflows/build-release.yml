@@ -58,8 +58,10 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk "dist/FlutterWangCe_${version}_universal.apk"
 
           apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          echo "Using apksigner: $apksigner"
           for apk in dist/*.apk; do
-            cert=$("$apksigner" verify --print-certs "$apk" | awk '/Signer #1 certificate SHA-256 digest:/ { print $NF }')
+            cert=$("$apksigner" verify --print-certs "$apk" | awk '/certificate SHA-256 digest:/ { print $NF; exit }')
+            echo "APK $apk signing cert: ${cert:-<empty>}"
             if [[ "$ARTIFACT_NAME" == FlutterWangCe-android && "$cert" != "$RELEASE_CERT_SHA256" ]]; then
               echo "::error file=$apk::Signing certificate does not match the v1.3.5 release."
               exit 1
